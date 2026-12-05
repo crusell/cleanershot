@@ -8,7 +8,11 @@ const obj = (key, v, body) => ({ key, size: v.data.length, httpEtag: '"e"', http
 const BUCKET = {
   async put(k, body, o) { store.set(k, { data: Buffer.from(await new Response(body).arrayBuffer()), http: o.httpMetadata, meta: o.customMetadata }); },
   async head(k) { const v = store.get(k); return v ? obj(k, v, false) : null; },
-  async get(k) { const v = store.get(k); return v ? obj(k, v, true) : null; },
+  async get(k, o) {
+    const v = store.get(k); if (!v) return null;
+    const m = /^bytes=-(\d+)$/.exec(o?.range?.get?.("Range") ?? "");
+    return m ? { ...obj(k, { ...v, data: v.data.subarray(-m[1]) }, true), size: v.data.length, range: { suffix: +m[1] } } : obj(k, v, true);
+  },
   async delete(k) { [].concat(k).forEach((x) => store.delete(x)); },
   async list() { return { objects: [...store].map(([k, v]) => obj(k, v, false)), truncated: false }; },
 };
@@ -26,6 +30,8 @@ assert.match(url, new RegExp(`^https://share.example.com/${id}$`));
 r = await req(`/${id}`); assert.equal(r.status, 200); const html = await r.text();
 assert.ok(html.includes(`og:image" content="https://share.example.com/${id}/raw`)); assert.ok(html.includes("shot.png"));
 r = await req(`/${id}/raw`); assert.equal(r.status, 200); assert.equal(r.headers.get("Content-Type"), "image/png"); assert.equal(await r.text(), "PNGDATA");
+r = await req(`/${id}/raw`, { headers: { Range: "bytes=-3" } });
+assert.equal(r.status, 206); assert.equal(r.headers.get("Content-Range"), "bytes 4-6/7"); assert.equal(await r.text(), "ATA");
 r = await req(`/${id}/raw?download=1`); assert.match(r.headers.get("Content-Disposition"), /^attachment/);
 r = await req(`/api/upload?name=<x>".mov&expires=1`, { method: "PUT", headers: { ...auth, "Content-Type": "video/quicktime" }, body: "V" });
 const old = (await r.json()).id;

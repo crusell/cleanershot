@@ -85,14 +85,16 @@ function raw(object, request, url) {
   object.writeHttpMetadata(headers);
   headers.set("ETag", object.httpEtag);
   headers.set("Accept-Ranges", "bytes");
-  headers.set("Cache-Control", "public, max-age=3600");
+  headers.set("Cache-Control", "private, max-age=60");   // deleted or expired links stop working quickly
   headers.set("X-Content-Type-Options", "nosniff");
   const name = (object.customMetadata?.name ?? "capture").replace(/["\\\r\n]/g, "");
   headers.set("Content-Disposition", `${url.searchParams.has("download") ? "attachment" : "inline"}; filename="${name}"`);
   if (!("body" in object) || !object.body) return new Response(null, { status: 304, headers });
   let status = 200;
   if (object.range && request.headers.has("Range")) {
-    const { offset = 0, length = object.size - offset } = object.range;
+    const r = object.range;
+    const offset = "suffix" in r ? object.size - r.suffix : r.offset ?? 0;
+    const length = "suffix" in r ? r.suffix : r.length ?? object.size - offset;
     headers.set("Content-Range", `bytes ${offset}-${offset + length - 1}/${object.size}`);
     headers.set("Content-Length", String(length));
     status = 206;

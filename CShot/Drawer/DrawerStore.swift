@@ -8,6 +8,8 @@ nonisolated struct DrawerItem: Codable, Identifiable, Hashable, Sendable {
     var date = Date.now
     /// Public link once shared through the user's Cloudflare Worker.
     var link: URL?
+    /// When `link` stops working; nil = never.
+    var linkExpires: Date?
 
     /// What opening the item does: videos trim, PNGs annotate, anything else (GIF) opens in its default app.
     enum OpenKind { case trim, annotate, external }
@@ -53,9 +55,10 @@ final class DrawerStore {
         save()
     }
 
-    func setLink(_ link: URL?, for url: URL) {
+    func setLink(_ link: URL?, expires: Date? = nil, for url: URL) {
         guard let i = items.firstIndex(where: { $0.url == url }) else { return }
         items[i].link = link
+        items[i].linkExpires = expires
         save()
     }
 

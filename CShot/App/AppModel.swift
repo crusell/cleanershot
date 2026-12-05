@@ -16,6 +16,7 @@ final class AppModel {
     @ObservationIgnored private var lastArea: (rect: CGRect, display: CGDirectDisplayID)?
     @ObservationIgnored private var isScrolling = false
     @ObservationIgnored private var isStartingRecording = false
+    @ObservationIgnored private var uploading: Set<URL> = []
 
     init() {
         recorder.onFinish = { [weak self] in self?.added($0) }
@@ -160,11 +161,14 @@ final class AppModel {
     private func share(_ item: DrawerItem) async {
         let account = ShareAccount.shared
         guard account.isConfigured else { return SharingSetupWindow.shared.show() }
-        if let link = item.link { return copyLink(link) }
+        if let link = item.link, (item.linkExpires ?? .distantFuture) > .now { return copyLink(link) }
+        guard uploading.insert(item.url).inserted else { return }   // already uploading
+        defer { uploading.remove(item.url) }
         HUD.toast("Uploading…", symbol: "icloud.and.arrow.up")
         do {
-            let link = try await account.upload(item.url, expiresInDays: settings.shareExpiryDays)
-            store.setLink(link, for: item.url)
+            let days = settings.shareExpiryDays
+            let link = try await account.upload(item.url, expiresInDays: days)
+            store.setLink(link, expires: days > 0 ? .now.addingTimeInterval(Double(days) * 86_400) : nil, for: item.url)
             copyLink(link)
         } catch { show(error) }
     }

@@ -81,6 +81,8 @@ final class ShareAccount {
 
     func delete(_ link: URL) async throws {
         guard let endpoint, let token else { throw ShareError.notConfigured }
+        // Only the Worker that made the link can delete it; another one would just report success.
+        guard link.host() == endpoint.host() else { throw ShareError.otherWorker(link.host() ?? link.absoluteString) }
         var request = URLRequest(url: endpoint.appending(path: "api/\(link.lastPathComponent)"))
         request.httpMethod = "DELETE"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -122,7 +124,7 @@ final class ShareAccount {
 }
 
 enum ShareError: LocalizedError {
-    case notConfigured, unauthorized, tooLarge, badCode, server(Int), notLiveYet(String)
+    case notConfigured, unauthorized, tooLarge, badCode, server(Int), notLiveYet(String), otherWorker(String)
     var errorDescription: String? {
         switch self {
         case .notConfigured: "Sharing isn't set up yet."
@@ -131,6 +133,8 @@ enum ShareError: LocalizedError {
             "\(host) isn't reachable from this Mac yet. A new sharing address needs its DNS record and certificate to spread across the internet, which usually takes a few minutes and occasionally up to an hour. Settings › Sharing shows when it's live and can help clear this Mac's DNS cache."
         case .badCode: "That isn't a CShot setup code. Copy it again from Settings › Sharing on the other Mac."
         case .tooLarge: "This file is too large for your Cloudflare plan (100 MB on Free)."
+        case .otherWorker(let host):
+            "This link was shared through \(host), which this Mac is no longer connected to. Delete it in that Cloudflare account."
         case .server(let code): "The share Worker returned an error (HTTP \(code))."
         }
     }
