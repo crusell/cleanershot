@@ -1,0 +1,28 @@
+# Runs on the self-hosted Mac runner. Deliberately NO pull_request trigger:
+# the repo is public, so code from forks must never reach this machine.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:   # manual runs; requires write access to the repo
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    if: github.repository == 'crusell/cshot'
+    runs-on: [self-hosted, macOS, ARM64, cshot-mac]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: scripts/build.sh test
+      - name: Build Release
+        run: scripts/build.sh

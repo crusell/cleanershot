@@ -83,6 +83,7 @@ Removing a capture from the drawer keeps the file. *Move to Trash* moves it to t
 - [Architecture](docs/ARCHITECTURE.md): how the pieces fit together.
 - [Security & privacy](docs/SECURITY.md): sandbox, entitlements, permissions.
 - [Roadmap](docs/ROADMAP.md): what's next, including Cloudflare sharing.
+- [CI](docs/CI.md): self-hosted runner setup and safety.
 
 ## License
 
