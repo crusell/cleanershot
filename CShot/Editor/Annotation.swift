@@ -95,6 +95,8 @@ struct Annotation: Identifiable {
         return c
     }
 
+    var isPixelate: Bool { if case .pixelate = kind { true } else { false } }
+
     /// Whether the annotation is big enough to keep after a drag.
     var isMeaningful: Bool {
         switch kind {

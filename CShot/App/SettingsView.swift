@@ -39,7 +39,7 @@ struct SettingsView: View {
                 }
             }
             Section {
-                Toggle("Launch at login", isOn: $model.launchAtLogin)
+                Toggle("Launch at login", isOn: $settings.launchAtLogin)
             }
         }
         .formStyle(.grouped)
@@ -78,7 +78,7 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Button("Restore Defaults") {
-                settings.shortcuts = Dictionary(uniqueKeysWithValues: HotKeyAction.allCases.compactMap { a in a.defaultShortcut.map { (a, $0) } })
+                settings.shortcuts = HotKeyAction.defaultShortcuts
             }
         }
         .formStyle(.grouped)
@@ -108,15 +108,8 @@ private struct ShortcutRecorder: View {
             case kVK_Escape: stop()
             case kVK_Delete, kVK_ForwardDelete: shortcut = nil; stop()
             default:
-                let f = event.modifierFlags
-                var mods = 0
-                if f.contains(.command) { mods |= cmdKey }
-                if f.contains(.option) { mods |= optionKey }
-                if f.contains(.control) { mods |= controlKey }
-                if f.contains(.shift) { mods |= shiftKey }
-                guard mods & (cmdKey | optionKey | controlKey) != 0 else { return nil }
-                let key = (event.charactersIgnoringModifiers ?? "?").uppercased()
-                shortcut = Shortcut(keyCode: Int(event.keyCode), modifiers: mods, key: key)
+                guard let s = Shortcut(event: event) else { return nil }
+                shortcut = s
                 stop()
             }
             return nil

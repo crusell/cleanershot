@@ -3,30 +3,23 @@ import AVKit
 import UniformTypeIdentifiers
 
 /// Plays a recording with trimming and exports to MOV, MP4 or GIF.
-final class VideoEditors: NSObject, NSWindowDelegate {
+final class VideoEditors {
     static let shared = VideoEditors()
-    private var windows: [URL: NSWindow] = [:]
+    private let windows = FileWindows()
     var onExported: ((URL, Bool) -> Void)?   // (url, isVideo)
 
-    func open(_ url: URL) {
-        NSApp.activate()
-        if let w = windows[url] { return w.makeKeyAndOrderFront(nil) }
-        let vc = VideoEditorController(url: url) { [weak self] out, isVideo in self?.onExported?(out, isVideo) }
-        let w = NSWindow(contentViewController: vc)
-        w.title = url.lastPathComponent
-        w.styleMask = [.titled, .closable, .resizable, .miniaturizable]
-        w.setContentSize(CGSize(width: 900, height: 600))
-        w.isReleasedWhenClosed = false
-        w.delegate = self
-        w.center()
-        w.makeKeyAndOrderFront(nil)
-        windows[url] = w
+    private init() {
+        windows.onClose = { ($0.contentViewController as? VideoEditorController)?.player.pause() }
     }
 
-    func windowWillClose(_ notification: Notification) {
-        guard let w = notification.object as? NSWindow else { return }
-        (w.contentViewController as? VideoEditorController)?.player.pause()
-        windows = windows.filter { $0.value !== w }
+    func open(_ url: URL) {
+        windows.show(url) {
+            let vc = VideoEditorController(url: url) { [weak self] out, isVideo in self?.onExported?(out, isVideo) }
+            let w = NSWindow(contentViewController: vc)
+            w.styleMask = [.titled, .closable, .resizable, .miniaturizable]
+            w.setContentSize(CGSize(width: 900, height: 600))
+            return w
+        }
     }
 }
 

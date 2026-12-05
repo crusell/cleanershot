@@ -64,24 +64,25 @@ nonisolated enum Stitcher {
         return best.score <= threshold ? best.dy : nil
     }
 
-    /// Stacks frames: the first in full, then for each following frame only its bottom `offset` rows.
-    static func compose(_ frames: [CGImage], offsets: [Int]) -> CGImage? {
-        guard let first = frames.first else { return nil }
-        let w = first.width, h = first.height
-        let total = h + offsets.dropFirst().reduce(0, +)
+    /// Stacks images top to bottom (all the same width): the first frame, then each newly revealed strip.
+    static func stack(_ images: [CGImage]) -> CGImage? {
+        guard let first = images.first else { return nil }
+        let w = first.width
+        let total = images.reduce(0) { $0 + $1.height }
         let space = first.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpaceCreateDeviceRGB()
-        guard let ctx = CGContext(data: nil, width: w, height: total, bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: space,
+        guard let ctx = CGContext(data: nil, width: w, height: total, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         else { return nil }
-        // CG origin is bottom-left; y measured from the top is (total - top - height).
-        ctx.draw(first, in: CGRect(x: 0, y: total - h, width: w, height: h))
-        var top = h
-        for (frame, dy) in zip(frames.dropFirst(), offsets.dropFirst()) where dy > 0 {
-            guard let strip = frame.cropping(to: CGRect(x: 0, y: h - dy, width: w, height: dy)) else { continue }
-            ctx.draw(strip, in: CGRect(x: 0, y: total - top - dy, width: w, height: dy))
-            top += dy
+        var top = 0   // CG origin is bottom-left, so y = total - top - height
+        for image in images {
+            ctx.draw(image, in: CGRect(x: 0, y: total - top - image.height, width: w, height: image.height))
+            top += image.height
         }
         return ctx.makeImage()
+    }
+
+    /// The bottom `rows` rows of a frame: the part revealed by scrolling.
+    static func bottomStrip(of image: CGImage, rows: Int) -> CGImage? {
+        image.cropping(to: CGRect(x: 0, y: image.height - rows, width: image.width, height: rows))
     }
 }

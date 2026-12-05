@@ -34,7 +34,15 @@ final class EditorModel {
     let scale: CGFloat
 
     private(set) var base: CGImage
-    private(set) var pixelated: CGImage?
+    /// Pixelated copy of `base`, made only once a pixelate annotation exists, and cached per base image.
+    var pixelated: CGImage? {
+        guard draft?.isPixelate == true || annotations.contains(where: \.isPixelate) else { return nil }
+        if let c = pixelCache, c.base === base { return c.image }
+        let image = Self.pixelate(base, scale: scale)
+        pixelCache = (base, image)
+        return image
+    }
+    @ObservationIgnored private var pixelCache: (base: CGImage, image: CGImage?)?
     var annotations: [Annotation] = []
     private var nextCounter = 1
 
@@ -56,11 +64,10 @@ final class EditorModel {
     static let palette: [Color] = [.red, .orange, .yellow, .green, .blue, .purple, .black, .white]
 
     init?(url: URL) {
-        guard let image = Library.loadImage(url) else { return nil }
+        guard let (image, scale) = Library.loadImage(url) else { return nil }
         self.url = url
-        self.scale = Library.scale(of: url)
+        self.scale = scale
         self.base = image
-        self.pixelated = Self.pixelate(image, scale: scale)
     }
 
     var imageSize: CGSize { CGSize(width: base.width, height: base.height) }
@@ -68,25 +75,27 @@ final class EditorModel {
 
     // MARK: Undo
 
+    private var snapshot: Snapshot { Snapshot(base: base, annotations: annotations, nextCounter: nextCounter) }
+
     func checkpoint() {
-        undoStack.append(Snapshot(base: base, annotations: annotations, nextCounter: nextCounter))
+        undoStack.append(snapshot)
         redoStack.removeAll()
     }
 
     func undo() {
         guard let s = undoStack.popLast() else { return }
-        redoStack.append(Snapshot(base: base, annotations: annotations, nextCounter: nextCounter))
+        redoStack.append(snapshot)
         restore(s)
     }
 
     func redo() {
         guard let s = redoStack.popLast() else { return }
-        undoStack.append(Snapshot(base: base, annotations: annotations, nextCounter: nextCounter))
+        undoStack.append(snapshot)
         restore(s)
     }
 
     private func restore(_ s: Snapshot) {
-        if s.base !== base { base = s.base; pixelated = Self.pixelate(s.base, scale: scale) }
+        base = s.base
         annotations = s.annotations
         nextCounter = s.nextCounter
         selection = nil
@@ -178,7 +187,6 @@ final class EditorModel {
         guard let r = cropRect?.integral, r.width > 4, r.height > 4, let cropped = base.cropping(to: r) else { return }
         checkpoint()
         base = cropped
-        pixelated = Self.pixelate(cropped, scale: scale)
         annotations = annotations.map { $0.offset(by: CGSize(width: -r.minX, height: -r.minY)) }
         cropRect = nil
         tool = .select
@@ -206,15 +214,12 @@ final class EditorModel {
         try await Library.writePNG(image, scale: scale, to: url)
     }
 
-    func copy() {
-        guard let image = render() else { return }
-        let rep = NSBitmapImageRep(cgImage: image)
-        rep.size = NSSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
-        guard let data = rep.representation(using: .png, properties: [:]) else { return }
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        pb.setData(data, forType: .png)
+    func copy() async {
+        guard let image = render(), let data = try? await Library.encodePNG(image, scale: scale) else { return }
+        Library.copyPNG(data)
     }
+
+    private static let ciContext = CIContext()
 
     private static func pixelate(_ image: CGImage, scale: CGFloat) -> CGImage? {
         let ci = CIImage(cgImage: image)
@@ -222,7 +227,7 @@ final class EditorModel {
         f.setValue(ci.clampedToExtent(), forKey: kCIInputImageKey)
         f.setValue(12 * scale, forKey: kCIInputScaleKey)
         guard let out = f.outputImage?.cropped(to: ci.extent) else { return nil }
-        return CIContext().createCGImage(out, from: ci.extent)
+        return ciContext.createCGImage(out, from: ci.extent)
     }
 }
 

@@ -65,7 +65,7 @@ struct EditorView: View {
                 .keyboardShortcut("z").disabled(!model.canUndo).buttonStyle(.glass)
             Button { model.redo() } label: { Label("Redo", systemImage: "arrow.uturn.forward").labelStyle(.iconOnly) }
                 .keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!model.canRedo).buttonStyle(.glass)
-            Button("Copy") { model.copy() }.keyboardShortcut("c").buttonStyle(.glass)
+            Button("Copy") { Task { await model.copy() } }.keyboardShortcut("c").buttonStyle(.glass)
             Button("Save") {
                 Task { try? await model.save(); onSaved() }
             }
@@ -95,6 +95,9 @@ struct EditorView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    /// View point -> image pixel.
+    private func px(_ p: CGPoint, _ vs: CGFloat) -> CGPoint { CGPoint(x: p.x / vs, y: p.y / vs) }
+
     private func canvas(viewScale vs: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
             Canvas { ctx, _ in
@@ -117,12 +120,10 @@ struct EditorView: View {
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { v in
                     if model.editingText != nil { model.endTextEditing() }
-                    let s = CGPoint(x: v.startLocation.x / vs, y: v.startLocation.y / vs)
-                    model.dragChanged(start: s, current: CGPoint(x: v.location.x / vs, y: v.location.y / vs))
+                    model.dragChanged(start: px(v.startLocation, vs), current: px(v.location, vs))
                 }
                 .onEnded { v in
-                    model.dragEnded(start: CGPoint(x: v.startLocation.x / vs, y: v.startLocation.y / vs),
-                                    end: CGPoint(x: v.location.x / vs, y: v.location.y / vs))
+                    model.dragEnded(start: px(v.startLocation, vs), end: px(v.location, vs))
                     textFocused = model.editingText != nil
                 })
             if let id = model.editingText, let a = model.annotations.first(where: { $0.id == id }), case .text(let s, let p) = a.kind {
@@ -162,7 +163,6 @@ private struct BackgroundControls: View {
             Slider(value: $style.cornerRadius, in: 0...32) { Text("Corners") }
             Toggle("Shadow", isOn: $style.shadow)
         }
-        .disabled(false)
         .frame(width: 260)
     }
 }

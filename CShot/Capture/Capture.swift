@@ -14,8 +14,9 @@ enum CaptureError: LocalizedError {
 
 /// Still-image capture via ScreenCaptureKit. CShot's own windows (overlay, drawer, menu) are always excluded.
 enum Capture {
-    static func shareableContent() async throws -> SCShareableContent {
-        try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+    /// `onScreenOnly: false` also lists windows that were just created and aren't composited yet.
+    static func shareableContent(onScreenOnly: Bool = true) async throws -> SCShareableContent {
+        try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: onScreenOnly)
     }
 
     static func displayID(of screen: NSScreen) -> CGDirectDisplayID {
@@ -28,15 +29,15 @@ enum Capture {
         return d
     }
 
-    /// Display filter that hides CShot's own windows (except `including`, e.g. webcam / click overlays
-    /// that should appear in a recording) and, if enabled, the desktop icons.
-    static func filter(_ display: SCDisplay, _ content: SCShareableContent, including: Set<CGWindowID> = []) -> SCContentFilter {
+    /// Display filter that hides CShot's own windows (except `including`, e.g. webcam / click overlays that
+    /// should appear in a recording). Exclusion is by app, so CShot windows opened later are hidden too.
+    /// Hiding desktop icons needs a per-window list instead, which only covers windows that exist now.
+    static func filter(_ display: SCDisplay, _ content: SCShareableContent, including: Set<CGWindowID> = [],
+                       hidingDesktopIcons: Bool) -> SCContentFilter {
         let me = getpid()
-        let keep = content.windows.filter { including.contains($0.windowID) }
-        guard Settings.shared.hideDesktopIcons else {
-            // App-based exclusion also covers CShot windows created later (menu, drawer) during a recording.
+        guard hidingDesktopIcons else {
             return SCContentFilter(display: display, excludingApplications: content.applications.filter { $0.processID == me },
-                                   exceptingWindows: keep)
+                                   exceptingWindows: content.windows.filter { including.contains($0.windowID) })
         }
         let iconLevel = Int(CGWindowLevelForKey(.desktopIconWindow))
         let excluded = content.windows.filter { w in
@@ -48,18 +49,8 @@ enum Capture {
     }
 
     /// Captures `rect` (Cocoa global coordinates) on `screen` at native pixel resolution.
-    static func area(_ rect: CGRect, on screen: NSScreen) async throws -> CGImage {
-        let content = try await shareableContent()
-        let filter = filter(try display(for: screen, in: content), content)
-        let scale = screen.backingScaleFactor
-        let config = SCStreamConfiguration()
-        config.sourceRect = Geometry.displayLocalRect(rect, screenFrame: screen.frame)
-        config.width = Int((rect.width * scale).rounded())
-        config.height = Int((rect.height * scale).rounded())
-        config.showsCursor = false
-        config.captureResolution = .best
-        config.colorSpaceName = CGColorSpace.displayP3
-        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+    static func area(_ rect: CGRect, on screen: NSScreen, hidingDesktopIcons: Bool) async throws -> CGImage {
+        try await AreaCapturer(rect: rect, screen: screen, hidingDesktopIcons: hidingDesktopIcons).capture()
     }
 
     /// Captures a single window including its shadow, on a transparent background.
@@ -77,49 +68,94 @@ enum Capture {
     }
 }
 
+/// Filter and configuration for one area, built once so repeated captures (scrolling) skip the setup.
+struct AreaCapturer {
+    let filter: SCContentFilter
+    let config: SCStreamConfiguration
+
+    init(rect: CGRect, screen: NSScreen, hidingDesktopIcons: Bool) async throws {
+        let content = try await Capture.shareableContent()
+        filter = Capture.filter(try Capture.display(for: screen, in: content), content, hidingDesktopIcons: hidingDesktopIcons)
+        let scale = screen.backingScaleFactor
+        config = SCStreamConfiguration()
+        config.sourceRect = Geometry.displayLocalRect(rect, screenFrame: screen.frame)
+        config.width = Int((rect.width * scale).rounded())
+        config.height = Int((rect.height * scale).rounded())
+        config.showsCursor = false
+        config.captureResolution = .best
+        config.colorSpaceName = CGColorSpace.displayP3
+    }
+
+    func capture() async throws -> CGImage {
+        try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+    }
+}
+
 /// Where captures live on disk and how they're written.
 enum Library {
     static var folder: URL { Settings.shared.saveFolder }
 
-    static func newURL(ext: String) -> URL {
+    private static let stamp: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        var url = folder.appending(path: "CShot \(f.string(from: .now)).\(ext)")
+        return f
+    }()
+
+    static func newURL(ext: String) -> URL {
+        let name = "CShot \(stamp.string(from: .now))"
+        var url = folder.appending(path: "\(name).\(ext)")
         var n = 2
         while FileManager.default.fileExists(atPath: url.path) {
-            url = folder.appending(path: "CShot \(f.string(from: .now)) (\(n)).\(ext)"); n += 1
+            url = folder.appending(path: "\(name) (\(n)).\(ext)"); n += 1
         }
         return url
     }
 
-    /// Writes a PNG off the main thread, tagged with Retina DPI so it opens at point size.
-    nonisolated static func writePNG(_ image: CGImage, scale: CGFloat, to url: URL) async throws {
+    /// Encodes a PNG off the main thread, tagged with Retina DPI so it opens at point size.
+    nonisolated static func encodePNG(_ image: CGImage, scale: CGFloat) async throws -> Data {
         try await Task.detached(priority: .userInitiated) {
-            guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
+            let data = NSMutableData()
+            guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
             else { throw CaptureError.writeFailed }
             let dpi = 72 * scale
             CGImageDestinationAddImage(dest, image, [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi] as CFDictionary)
             guard CGImageDestinationFinalize(dest) else { throw CaptureError.writeFailed }
+            return data as Data
         }.value
     }
 
-    /// Reads the Retina scale a PNG was saved with (from its DPI), defaulting to 1.
-    nonisolated static func scale(of url: URL) -> CGFloat {
+    /// Encodes and writes a PNG; returns the data so callers can reuse it (clipboard) without re-reading the file.
+    @discardableResult
+    nonisolated static func writePNG(_ image: CGImage, scale: CGFloat, to url: URL) async throws -> Data {
+        let data = try await encodePNG(image, scale: scale)
+        try data.write(to: url, options: .atomic)
+        return data
+    }
+
+    /// Decodes an image and its Retina scale (from DPI, default 1) with a single file open.
+    nonisolated static func loadImage(_ url: URL) -> (image: CGImage, scale: CGFloat)? {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
-              let dpi = props[kCGImagePropertyDPIWidth] as? CGFloat, dpi > 0 else { return 1 }
-        return dpi / 72
+              let image = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]
+        let dpi = props?[kCGImagePropertyDPIWidth] as? CGFloat ?? 72
+        return (image, dpi > 0 ? dpi / 72 : 1)
     }
 
-    nonisolated static func loadImage(_ url: URL) -> CGImage? {
-        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(src, 0, nil)
-    }
-
-    static func copyToPasteboard(_ url: URL, isVideo: Bool) {
+    /// Copies a capture file; for screenshots also its PNG data (pass `png` to avoid re-reading the file).
+    static func copyToPasteboard(_ url: URL, isVideo: Bool, png: Data? = nil) {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.writeObjects([url as NSURL])
-        if !isVideo, let data = try? Data(contentsOf: url) { pb.setData(data, forType: .png) }
+        if !isVideo, let data = png ?? (try? Data(contentsOf: url)) { pb.setData(data, forType: .png) }
+    }
+
+    static func copyPNG(_ data: Data) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setData(data, forType: .png)
+    }
+
+    static func copyText(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 }

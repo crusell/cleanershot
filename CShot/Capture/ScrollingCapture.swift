@@ -5,80 +5,73 @@ import SwiftUI
 final class ScrollingCapture {
     private let rect: CGRect
     private let screen: NSScreen
-    private var frames: [CGImage] = []
-    private var offsets: [Int] = []
-    private var lastLuma: Stitcher.Luma?
-    private var running = true
-    private var panel: NSPanel?
-    private var border: NSWindow?
+    private let hidingDesktopIcons: Bool
     private let state = ScrollState()
+    /// The first frame, then only the rows each later frame revealed.
+    private var pieces: [CGImage] = []
+    private var lastLuma: Stitcher.Luma?
     private static let maxHeight = 30_000
 
-    init(rect: CGRect, screen: NSScreen) {
+    init(rect: CGRect, screen: NSScreen, hidingDesktopIcons: Bool) {
         self.rect = rect
         self.screen = screen
+        self.hidingDesktopIcons = hidingDesktopIcons
     }
 
     /// Returns the stitched image, or nil if cancelled.
     func run() async -> CGImage? {
-        showChrome()
-        defer { panel?.orderOut(nil); border?.orderOut(nil) }
-        while running {
-            await grab()
+        guard let capturer = try? await AreaCapturer(rect: rect, screen: screen, hidingDesktopIcons: hidingDesktopIcons)
+        else { return nil }
+        let frame = NSPanel.regionFrame(around: rect, color: .controlAccentColor)
+        let controls = makeControls()
+        frame.orderFrontRegardless()
+        controls.orderFrontRegardless()
+        defer { frame.orderOut(nil); controls.orderOut(nil) }
+
+        while state.outcome == .running {
+            if let image = try? await capturer.capture() { await add(image) }
             try? await Task.sleep(for: .milliseconds(150))
         }
-        guard !state.cancelled, frames.count > 0 else { return nil }
-        return Stitcher.compose(frames, offsets: offsets)
+        guard state.outcome == .done, !pieces.isEmpty else { return nil }
+        let pieces = pieces
+        return await Task.detached { Stitcher.stack(pieces) }.value
     }
 
-    private func grab() async {
-        guard let image = try? await Capture.area(rect, on: screen), let luma = Stitcher.Luma(image) else { return }
-        guard let last = lastLuma else {
-            frames = [image]; offsets = [0]; lastLuma = luma
-            return
+    private func add(_ image: CGImage) async {
+        let last = lastLuma
+        // Row matching is CPU-heavy; keep it off the main thread.
+        let (luma, dy) = await Task.detached { () -> (Stitcher.Luma?, Int?) in
+            guard let luma = Stitcher.Luma(image) else { return (nil, nil) }
+            return (luma, last.flatMap { Stitcher.offset($0, luma) })
+        }.value
+        guard let luma else { return }
+        if last == nil {
+            pieces = [image]
+        } else {
+            guard let dy, dy > 0, let strip = Stitcher.bottomStrip(of: image, rows: dy) else { return }
+            pieces.append(strip)
         }
-        guard let dy = Stitcher.offset(last, luma), dy > 0 else { return }
-        frames.append(image)
-        offsets.append(dy)
         lastLuma = luma
-        let height = image.height + offsets.dropFirst().reduce(0, +)
-        state.pixelHeight = height
-        if height >= Self.maxHeight { running = false }
+        state.pixelHeight += last == nil ? image.height : dy ?? 0
+        if state.pixelHeight >= Self.maxHeight { state.outcome = .done }
     }
 
-    private func showChrome() {
-        let b = NSWindow(contentRect: rect.insetBy(dx: -3, dy: -3), styleMask: .borderless, backing: .buffered, defer: false)
-        b.level = .statusBar
-        b.isOpaque = false
-        b.backgroundColor = .clear
-        b.ignoresMouseEvents = true
-        b.isReleasedWhenClosed = false
-        b.contentView = BorderView()
-        b.orderFrontRegardless()
-        border = b
-
+    private func makeControls() -> NSPanel {
+        let state = state
         let view = NSHostingView(rootView: ScrollControls(state: state,
-            done: { [weak self] in self?.running = false },
-            cancel: { [weak self] in self?.state.cancelled = true; self?.running = false }))
-        let p = NSPanel(contentRect: CGRect(origin: .zero, size: view.fittingSize),
-                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        p.contentView = view
-        p.level = .statusBar
-        p.isOpaque = false
-        p.backgroundColor = .clear
-        p.hasShadow = false
+                                                          done: { state.outcome = .done },
+                                                          cancel: { state.outcome = .cancelled }))
         let size = view.fittingSize
         var origin = CGPoint(x: rect.midX - size.width / 2, y: rect.minY - size.height - 8)
         if origin.y < screen.frame.minY { origin.y = rect.minY + 8 }
-        p.setFrameOrigin(origin)
-        p.orderFrontRegardless()
-        panel = p
+        return .overlay(CGRect(origin: origin, size: size), clickThrough: false, content: view)
     }
 }
 
 @Observable private final class ScrollState {
+    enum Outcome { case running, done, cancelled }
+    var outcome = Outcome.running
     var pixelHeight = 0
-    var cancelled = false
 }
 
 private struct ScrollControls: View {
@@ -98,14 +91,5 @@ private struct ScrollControls: View {
         .padding(.horizontal, 14).padding(.vertical, 8)
         .glassEffect(.regular, in: .capsule)
         .padding(8)
-    }
-}
-
-private final class BorderView: NSView {
-    override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 3, yRadius: 3)
-        path.lineWidth = 2
-        NSColor.controlAccentColor.setStroke()
-        path.stroke()
     }
 }

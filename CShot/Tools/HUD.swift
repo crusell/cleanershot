@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Carbon.HIToolbox
 
 /// Small transient glass panels: toasts and countdowns. Not activating, never captured.
 enum HUD {
@@ -26,7 +27,7 @@ enum HUD {
         let panel = makePanel(NSHostingView(rootView: CountdownView(state: state)))
         place(panel, on: screen, yFraction: 0.5)
         var cancelled = false
-        let monitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { if $0.keyCode == 53 { cancelled = true } }
+        let monitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { if Int($0.keyCode) == kVK_Escape { cancelled = true } }
         defer { if let monitor { NSEvent.removeMonitor(monitor) }; panel.orderOut(nil) }
         while state.remaining > 0 {
             try? await Task.sleep(for: .seconds(1))
@@ -37,20 +38,11 @@ enum HUD {
     }
 
     private static func makePanel(_ view: NSView) -> NSPanel {
-        let panel = NSPanel(contentRect: CGRect(origin: .zero, size: view.fittingSize),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.contentView = view
-        panel.level = .statusBar
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        return panel
+        .overlay(CGRect(origin: .zero, size: view.fittingSize), content: view)
     }
 
     private static func place(_ panel: NSPanel, on screen: NSScreen? = nil, yFraction: CGFloat) {
-        guard let s = screen ?? NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main else { return }
+        guard let s = screen ?? NSScreen.underMouse else { return }
         let size = panel.frame.size
         panel.setFrameOrigin(CGPoint(x: s.frame.midX - size.width / 2, y: s.frame.minY + s.frame.height * yFraction - size.height / 2))
         panel.orderFrontRegardless()

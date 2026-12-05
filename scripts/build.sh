@@ -4,9 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 xcodegen generate --quiet
 
-# CI runs as a background service without keychain access: sign ad-hoc there.
-sign=()
-[[ -n "${CI:-}" ]] && sign=(CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CODE_SIGN_STYLE=Manual)
+# Extra xcodebuild settings, e.g. XCODEBUILD_ARGS="CODE_SIGN_IDENTITY=-" (CI sets this; see ci.yml).
+sign=(${=XCODEBUILD_ARGS:-})
 
 case "${1:-build}" in
   test) xcodebuild -scheme CShot -destination "platform=macOS,arch=arm64" -derivedDataPath build -quiet "${sign[@]}" test ;;

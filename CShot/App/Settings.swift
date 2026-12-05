@@ -1,5 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
+import ServiceManagement
+import SwiftUI
 
 /// A global hotkey: Carbon key code + Carbon modifier mask, plus a display label.
 struct Shortcut: Codable, Hashable {
@@ -7,13 +9,33 @@ struct Shortcut: Codable, Hashable {
     var modifiers: Int
     var key: String
 
+    /// The one mapping between Carbon masks, AppKit flags, SwiftUI modifiers and glyphs (in display order).
+    private static let modifierTable: [(carbon: Int, flag: NSEvent.ModifierFlags, swiftUI: SwiftUI.EventModifiers, glyph: String)] = [
+        (controlKey, .control, .control, "⌃"),
+        (optionKey, .option, .option, "⌥"),
+        (shiftKey, .shift, .shift, "⇧"),
+        (cmdKey, .command, .command, "⌘"),
+    ]
+
     var display: String {
-        var s = ""
-        if modifiers & controlKey != 0 { s += "⌃" }
-        if modifiers & optionKey != 0 { s += "⌥" }
-        if modifiers & shiftKey != 0 { s += "⇧" }
-        if modifiers & cmdKey != 0 { s += "⌘" }
-        return s + key
+        Self.modifierTable.filter { modifiers & $0.carbon != 0 }.map(\.glyph).joined() + key
+    }
+
+    var eventModifiers: SwiftUI.EventModifiers {
+        Self.modifierTable.filter { modifiers & $0.carbon != 0 }.reduce(into: []) { $0.insert($1.swiftUI) }
+    }
+
+    /// From a key event; nil unless it has ⌘, ⌥ or ⌃ (plain or ⇧-only keys would hijack typing).
+    init?(event: NSEvent) {
+        let mods = Self.modifierTable.filter { event.modifierFlags.contains($0.flag) }.reduce(0) { $0 | $1.carbon }
+        guard mods & (cmdKey | optionKey | controlKey) != 0 else { return nil }
+        self.init(keyCode: Int(event.keyCode), modifiers: mods, key: (event.charactersIgnoringModifiers ?? "?").uppercased())
+    }
+
+    init(keyCode: Int, modifiers: Int, key: String) {
+        self.keyCode = keyCode
+        self.modifiers = modifiers
+        self.key = key
     }
 
     static func hyper(_ keyCode: Int, _ key: String) -> Shortcut {
@@ -37,6 +59,24 @@ enum HotKeyAction: String, CaseIterable, Codable, Identifiable {
         case .record: "Record Screen"
         case .drawer: "Show/Hide Drawer"
         }
+    }
+
+    var symbol: String {
+        switch self {
+        case .captureArea: "rectangle.dashed"
+        case .captureWindow: "macwindow"
+        case .captureFullscreen: "display"
+        case .capturePrevious: "arrow.counterclockwise"
+        case .captureText: "text.viewfinder"
+        case .scrolling: "arrow.up.and.down.text.horizontal"
+        case .selfTimer: "timer"
+        case .record: "record.circle"
+        case .drawer: "square.stack"
+        }
+    }
+
+    static var defaultShortcuts: [HotKeyAction: Shortcut] {
+        Dictionary(uniqueKeysWithValues: allCases.compactMap { a in a.defaultShortcut.map { (a, $0) } })
     }
 
     var defaultShortcut: Shortcut? {
@@ -80,6 +120,13 @@ final class Settings {
     }
     @ObservationIgnored var onShortcutsChanged: (() -> Void)?
 
+    var launchAtLogin = SMAppService.mainApp.status == .enabled {
+        didSet {
+            do { launchAtLogin ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() }
+            catch { launchAtLogin = SMAppService.mainApp.status == .enabled }
+        }
+    }
+
     /// Save folder chosen by the user (security-scoped bookmark), or ~/Pictures/CShot.
     private(set) var saveFolder: URL
 
@@ -98,7 +145,7 @@ final class Settings {
         if let data = d.data(forKey: "shortcuts"), let s = try? JSONDecoder().decode([HotKeyAction: Shortcut].self, from: data) {
             shortcuts = s
         } else {
-            shortcuts = Dictionary(uniqueKeysWithValues: HotKeyAction.allCases.compactMap { a in a.defaultShortcut.map { (a, $0) } })
+            shortcuts = HotKeyAction.defaultShortcuts
         }
         saveFolder = Self.defaultFolder
         if let bookmark = d.data(forKey: "saveFolder") {

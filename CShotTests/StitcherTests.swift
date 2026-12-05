@@ -41,7 +41,9 @@ struct StitcherTests {
     @Test func composesTallImage() throws {
         let p = page(width: 32, height: 600)
         let frames = [0, 90, 170].map { image(p, width: 32, at: $0, height: 200) }
-        let out = try #require(Stitcher.compose(frames, offsets: [0, 90, 80]))
+        let strips = [frames[0], try #require(Stitcher.bottomStrip(of: frames[1], rows: 90)),
+                      try #require(Stitcher.bottomStrip(of: frames[2], rows: 80))]
+        let out = try #require(Stitcher.stack(strips))
         #expect(out.width == 32 && out.height == 370)
         // Re-read through Luma at full width and compare to the original page.
         let luma = try #require(Stitcher.Luma(out, sampleWidth: 32))

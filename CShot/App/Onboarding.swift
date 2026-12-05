@@ -23,26 +23,22 @@ final class Permissions {
 
     func stopPolling() { timer?.invalidate(); timer = nil }
 
+    /// Assigns only on change, so polling doesn't re-render the guide every second.
     func refresh() {
-        screen = CGPreflightScreenCaptureAccess()
-        microphone = Self.state(.audio)
-        camera = Self.state(.video)
+        let s = CGPreflightScreenCaptureAccess(), m = Self.state(.audio), c = Self.state(.video)
+        if s != screen { screen = s }
+        if m != microphone { microphone = m }
+        if c != camera { camera = c }
     }
 
     func requestScreen() {
         screenRequested = true
         // Adds CShot to the list and shows the system prompt the first time; afterwards opens Settings.
-        if !CGRequestScreenCaptureAccess() {
-            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture")!)
-        }
+        if !CGRequestScreenCaptureAccess() { SystemSettings.open(.screenRecording) }
     }
 
     func request(_ media: AVMediaType) {
-        if Self.state(media) == .denied {
-            let pane = media == .audio ? "Privacy_Microphone" : "Privacy_Camera"
-            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(pane)")!)
-            return
-        }
+        if Self.state(media) == .denied { return SystemSettings.open(media == .audio ? .microphone : .camera) }
         Task {
             _ = await AVCaptureDevice.requestAccess(for: media)
             refresh()
@@ -122,7 +118,7 @@ private struct OnboardingView: View {
                 }
             }
             shortcuts
-            Toggle("Launch CShot at login", isOn: Bindable(model).launchAtLogin)
+            Toggle("Launch CShot at login", isOn: $settings.launchAtLogin)
                 .toggleStyle(.switch)
             footer
         }
@@ -202,7 +198,7 @@ private struct OnboardingView: View {
             Spacer()
             Button("Try a Capture") {
                 close()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { model.perform(.captureArea) }
+                model.perform(.captureArea)
             }
             .buttonStyle(.glass)
             .disabled(!permissions.screen)

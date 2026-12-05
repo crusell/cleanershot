@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # The runner is a background service without keychain access, so sign ad-hoc.
+  XCODEBUILD_ARGS: "CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM="
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

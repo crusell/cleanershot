@@ -3,34 +3,26 @@ import AVFoundation
 import QuartzCore
 
 /// Click-through window that draws a ring at every mouse click. It's included in the recording.
-final class ClickHighlighter {
-    private let window: NSWindow
+final class ClickHighlighter: RecordingOverlay {
+    private let window: NSPanel
     private var monitor: Any?
 
     init(screen: NSScreen) {
-        window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.setFrame(screen.frame, display: false)
-        window.level = .screenSaver
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.ignoresMouseEvents = true
-        window.hasShadow = false
-        window.isReleasedWhenClosed = false
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        window.contentView = NSView()
-        window.contentView?.wantsLayer = true
+        let view = NSView()
+        view.wantsLayer = true
+        window = .overlay(screen.frame, level: .screenSaver, content: view)
     }
 
     var windowID: CGWindowID { CGWindowID(window.windowNumber) }
 
-    func start() {
+    func show() {
         window.orderFrontRegardless()
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] e in
             self?.ring(at: NSEvent.mouseLocation, color: e.type == .rightMouseDown ? .systemBlue : .systemYellow)
         }
     }
 
-    func stop() {
+    func close() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         window.orderOut(nil)
@@ -64,7 +56,7 @@ final class ClickHighlighter {
 }
 
 /// Round, draggable webcam bubble. It's included in the recording.
-final class WebcamBubble {
+final class WebcamBubble: RecordingOverlay {
     private let panel: NSPanel
     private let box = SessionBox()
 
@@ -75,16 +67,6 @@ final class WebcamBubble {
         box.session.addInput(input)
 
         let size: CGFloat = 180
-        panel = NSPanel(contentRect: CGRect(x: rect.maxX - size - 24, y: rect.minY + 24, width: size, height: size),
-                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.level = .floating
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.isMovableByWindowBackground = true
-        panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-
         let view = NSView(frame: CGRect(x: 0, y: 0, width: size, height: size))
         view.wantsLayer = true
         view.layer?.cornerRadius = size / 2
@@ -97,7 +79,10 @@ final class WebcamBubble {
         preview.connection?.automaticallyAdjustsVideoMirroring = false
         preview.connection?.isVideoMirrored = true
         view.layer?.addSublayer(preview)
-        panel.contentView = view
+        panel = .overlay(CGRect(x: rect.maxX - size - 24, y: rect.minY + 24, width: size, height: size),
+                         level: .floating, clickThrough: false, content: view)
+        panel.hasShadow = true
+        panel.isMovableByWindowBackground = true
     }
 
     var windowID: CGWindowID { CGWindowID(panel.windowNumber) }

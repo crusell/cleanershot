@@ -8,9 +8,9 @@ final class PinWindows: NSObject, NSWindowDelegate {
     private var panels: Set<NSPanel> = []
 
     func pin(_ url: URL) {
-        guard let image = NSImage(contentsOf: url), let cg = Library.loadImage(url) else { return }
-        let scale = Library.scale(of: url)
+        guard let (cg, scale) = Library.loadImage(url) else { return }
         var size = CGSize(width: CGFloat(cg.width) / scale, height: CGFloat(cg.height) / scale)
+        let image = NSImage(cgImage: cg, size: size)
         if let vf = NSScreen.main?.visibleFrame, size.width > vf.width * 0.6 {
             size = CGSize(width: vf.width * 0.6, height: size.height * vf.width * 0.6 / size.width)
         }

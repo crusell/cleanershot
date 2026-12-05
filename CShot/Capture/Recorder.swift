@@ -2,6 +2,12 @@ import AppKit
 import AVFoundation
 @preconcurrency import ScreenCaptureKit
 
+/// A window shown during a recording that should be captured with it (webcam, click rings).
+protocol RecordingOverlay: AnyObject {
+    var windowID: CGWindowID { get }
+    func close()
+}
+
 /// Screen recording to HEVC .mov via SCRecordingOutput.
 @Observable
 final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
@@ -13,14 +19,30 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
 
     @ObservationIgnored private var stream: SCStream?
     @ObservationIgnored private var url: URL?
-    @ObservationIgnored private var frame: NSWindow?
+    @ObservationIgnored private var frame: NSPanel?
+    @ObservationIgnored private var overlays: [RecordingOverlay] = []
 
-    func start(rect: CGRect, on screen: NSScreen, systemAudio: Bool, microphone: Bool, including: Set<CGWindowID> = []) async throws {
+    /// Starts recording `rect`. The recorder owns `overlays` from here on and closes them when the recording ends.
+    func start(rect: CGRect, on screen: NSScreen, systemAudio: Bool, microphone: Bool, hidingDesktopIcons: Bool,
+               overlays: [RecordingOverlay] = []) async throws {
+        self.overlays = overlays
+        do {
+            try await begin(rect: rect, screen: screen, systemAudio: systemAudio, microphone: microphone,
+                            hidingDesktopIcons: hidingDesktopIcons)
+        } catch {
+            cleanUp()
+            throw error
+        }
+    }
+
+    private func begin(rect: CGRect, screen: NSScreen, systemAudio: Bool, microphone: Bool, hidingDesktopIcons: Bool) async throws {
         if microphone, !(await AVCaptureDevice.requestAccess(for: .audio)) {
             throw NSError(domain: "CShot", code: 1, userInfo: [NSLocalizedDescriptionKey: "Microphone access was denied."])
         }
-        let content = try await Capture.shareableContent()
-        let filter = Capture.filter(try Capture.display(for: screen, in: content), content, including: including)
+        // Overlays were just created and may not be composited yet; list all windows so they're found.
+        let content = try await Capture.shareableContent(onScreenOnly: overlays.isEmpty)
+        let filter = Capture.filter(try Capture.display(for: screen, in: content), content,
+                                    including: Set(overlays.map(\.windowID)), hidingDesktopIcons: hidingDesktopIcons)
         let scale = screen.backingScaleFactor
 
         let config = SCStreamConfiguration()
@@ -46,7 +68,9 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
         self.stream = stream
         self.url = url
         isRecording = true
-        showFrame(around: rect)
+        let frame = NSPanel.regionFrame(around: rect, color: .systemRed)   // CShot's own, so not recorded
+        frame.orderFrontRegardless()
+        self.frame = frame
         let began = Date.now
         elapsed = .zero
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
@@ -64,26 +88,13 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
     private func cleanUp() {
         frame?.orderOut(nil)
         frame = nil
+        overlays.forEach { $0.close() }
+        overlays = []
         ticker?.invalidate()
         ticker = nil
         elapsed = nil
         stream = nil
         isRecording = false
-    }
-
-    /// Red frame marking the recorded region. Belongs to CShot, so it's excluded from the recording.
-    private func showFrame(around rect: CGRect) {
-        let w = NSWindow(contentRect: rect.insetBy(dx: -3, dy: -3), styleMask: .borderless, backing: .buffered, defer: false)
-        w.level = .statusBar
-        w.isOpaque = false
-        w.backgroundColor = .clear
-        w.ignoresMouseEvents = true
-        w.hasShadow = false
-        w.isReleasedWhenClosed = false
-        w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        w.contentView = RecordingFrameView()
-        w.orderFrontRegardless()
-        frame = w
     }
 
     // MARK: Delegates (called off the main thread)
@@ -102,18 +113,5 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
 
     nonisolated func stream(_ stream: SCStream, didStopWithError error: any Error) {
         Task { @MainActor in self.cleanUp(); self.onError?(error) }
-    }
-}
-
-private final class RecordingFrameView: NSView {
-    override func draw(_ dirtyRect: NSRect) {
-        let halo = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
-        NSColor.black.withAlphaComponent(0.3).setStroke()
-        halo.lineWidth = 1
-        halo.stroke()
-        let line = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 3, yRadius: 3)
-        NSColor.systemRed.setStroke()
-        line.lineWidth = 2
-        line.stroke()
     }
 }
