@@ -78,9 +78,9 @@ struct NativeShortcutsCard: View {
     @Bindable private var settings = Settings.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "command").font(.title2).foregroundStyle(.tint).frame(width: 28)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "command").font(.title3).foregroundStyle(.tint).frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Use the Mac's own screenshot keys").font(.body.weight(.semibold))
                     Text(native.inUse ? "CShot answers ⇧⌘3, ⇧⌘4 and ⇧⌘5 instead of macOS."
@@ -100,7 +100,7 @@ struct NativeShortcutsCard: View {
                     }
                 }
             }
-            .padding(.leading, 40)
+            .padding(.leading, 34)
             if !native.inUse && native.systemOwnsThem { turnOffSteps }
             actions
         }
@@ -112,10 +112,10 @@ struct NativeShortcutsCard: View {
 
     @ViewBuilder private var status: some View {
         if native.inUse && !native.systemOwnsThem {
-            Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(.green)
+            Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(.green)
                 .accessibilityLabel("In use")
         } else if native.inUse {
-            Image(systemName: "exclamationmark.triangle.fill").font(.title2).foregroundStyle(.orange)
+            Image(systemName: "exclamationmark.triangle.fill").font(.title3).foregroundStyle(.orange)
                 .help("macOS turned its screenshot shortcuts back on, so it handles them first")
         }
     }
@@ -126,7 +126,7 @@ struct NativeShortcutsCard: View {
             Text("1. Open Keyboard Settings, then click **Keyboard Shortcuts…**\n2. Choose **Screenshots** in the sidebar\n3. Untick all the shortcuts there and click **Done**")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.leading, 40)
+        .padding(.leading, 34)
     }
 
     @ViewBuilder private var actions: some View {

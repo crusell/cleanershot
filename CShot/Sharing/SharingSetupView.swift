@@ -11,7 +11,7 @@ final class SharingSetupWindow: NSObject, NSWindowDelegate {
         if let window { window.makeKeyAndOrderFront(nil); return window.orderFrontRegardless() }
         let setup = SharingSetup()
         let view = SharingSetupView(setup: setup) { [weak self] in self?.window?.close() }
-        let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 600),
+        let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: SharingSetupView.width, height: SharingSetupView.fullHeight),
                          styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         w.titlebarAppearsTransparent = true
         w.titleVisibility = .hidden
@@ -35,14 +35,16 @@ final class SharingSetupWindow: NSObject, NSWindowDelegate {
     /// Shrinks to a slim bar (or back), keeping the top edge where it is.
     private static func resize(_ w: NSWindow, compact: Bool) {
         let height: CGFloat = compact ? SharingSetupView.compactHeight : SharingSetupView.fullHeight
-        var frame = w.frameRect(forContentRect: CGRect(origin: .zero, size: CGSize(width: 560, height: height)))
+        var frame = w.frameRect(forContentRect: CGRect(origin: .zero, size: CGSize(width: SharingSetupView.width, height: height)))
         frame.origin = CGPoint(x: w.frame.minX, y: w.frame.maxY - frame.height)
         w.setFrame(frame, display: true, animate: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 }
 
 struct SharingSetupView: View {
-    static let fullHeight: CGFloat = 600
+    static let width: CGFloat = 500
+    /// 520 pt, or less on short screens (the steps then scroll).
+    static var fullHeight: CGFloat { min(520, (NSScreen.main?.visibleFrame.height ?? 800) - 60) }
     static let compactHeight: CGFloat = 64
     @Bindable var setup: SharingSetup
     let close: () -> Void
@@ -65,7 +67,7 @@ struct SharingSetupView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 22)   // clear the traffic lights in the transparent title bar
-        .frame(width: 560, height: Self.compactHeight, alignment: .leading)
+        .frame(width: Self.width, height: Self.compactHeight, alignment: .leading)
     }
 
     private var phaseSummary: String {
@@ -82,10 +84,11 @@ struct SharingSetupView: View {
     }
 
     private var full: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 14) {
             header
-            GlassEffectContainer(spacing: 10) {
-                VStack(spacing: 10) {
+            ScrollView {
+            GlassEffectContainer(spacing: 8) {
+                VStack(spacing: 8) {
                     switch setup.phase {
                     case .token: accountStep; tokenStep; codeStep
                     case .choose: addressStep
@@ -97,13 +100,14 @@ struct SharingSetupView: View {
                     }
                 }
             }
-            Spacer(minLength: 0)
+            }
+            .scrollIndicators(.automatic)
             footer
         }
-        .padding(.horizontal, 36)
-        .padding(.top, 40)
-        .padding(.bottom, 28)
-        .frame(width: 560, height: Self.fullHeight)
+        .padding(.horizontal, 22)
+        .padding(.top, 30)
+        .padding(.bottom, 16)
+        .frame(width: Self.width, height: Self.fullHeight)
         .overlay(alignment: .topTrailing) {
             Button("Make Smaller", systemImage: "arrow.down.right.and.arrow.up.left") { setup.compact = true }
                 .labelStyle(.iconOnly).buttonStyle(.glass).controlSize(.small)
@@ -114,11 +118,11 @@ struct SharingSetupView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: "link.icloud").font(.system(size: 40, weight: .medium)).foregroundStyle(.tint)
-            Text("Share links on your own domain").font(.title2.bold())
+        VStack(alignment: .leading, spacing: 5) {
+            Image(systemName: "link.icloud").font(.system(size: 28, weight: .medium)).foregroundStyle(.tint)
+            Text("Share links on your own domain").font(.title3.bold())
             Text("CShot puts a small Worker and an R2 bucket in your Cloudflare account. Your captures are stored there and shared from your domain. CShot never sees your Cloudflare password, and nothing passes through anyone else's servers.")
-                .foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -342,7 +346,7 @@ private struct Card<Trailing: View, Extra: View>: View {
             }
             extra
         }
-        .padding(14)
+        .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.regular, in: .rect(cornerRadius: 14))
     }

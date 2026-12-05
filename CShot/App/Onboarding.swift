@@ -83,7 +83,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate {
         permissions.startPolling()
         if let window { window.makeKeyAndOrderFront(nil); return window.orderFrontRegardless() }
         let view = OnboardingView(permissions: permissions, model: model) { [weak self] in self?.window?.close() }
-        let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 640),
+        let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 500, height: 560),
                          styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         w.titlebarAppearsTransparent = true
         w.titleVisibility = .hidden
@@ -112,8 +112,20 @@ private struct OnboardingView: View {
     let close: () -> Void
     @Bindable private var settings = Settings.shared
 
+    /// Fits the screen: on short (low-res) displays the guide scrolls instead of running off the bottom.
+    private var maxHeight: CGFloat { (NSScreen.main?.visibleFrame.height ?? 800) - 60 }
+
     var body: some View {
-        VStack(spacing: 22) {
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }.scrollIndicators(.automatic)
+        }
+        .frame(width: 500)
+        .frame(maxHeight: maxHeight)
+    }
+
+    private var content: some View {
+        VStack(spacing: 14) {
             header
             GlassEffectContainer(spacing: 10) {
                 VStack(spacing: 10) {
@@ -129,21 +141,18 @@ private struct OnboardingView: View {
                 .toggleStyle(.switch)
             footer
         }
-        .padding(.horizontal, 36)
-        .padding(.top, 40)
-        .padding(.bottom, 28)
-        .frame(width: 560)
+        .padding(.horizontal, 24)
+        .padding(.top, 30)
+        .padding(.bottom, 18)
+        .frame(width: 500)
         .animation(.snappy, value: permissions.screen)
     }
 
     private var header: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "camera.viewfinder")
-                .font(.system(size: 44, weight: .medium))
-                .foregroundStyle(.tint)
-                .frame(width: 84, height: 84)
-                .glassEffect(.regular.tint(.accentColor.opacity(0.15)), in: .rect(cornerRadius: 22))
-            Text("Welcome to CShot").font(.largeTitle.bold())
+        VStack(spacing: 6) {
+            Image("Logo").resizable().interpolation(.high).frame(width: 64, height: 64)
+                .accessibilityHidden(true)
+            Text("Welcome to CShot").font(.title.bold())
             Text(permissions.screen
                  ? "You're all set. CShot lives in your menu bar."
                  : "One permission and you're ready to capture.")
@@ -231,8 +240,8 @@ private struct PermissionRow: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: symbol)
-                .font(.title2)
-                .frame(width: 34)
+                .font(.title3)
+                .frame(width: 28)
                 .foregroundStyle(state == .granted ? .green : (highlight ? Color.accentColor : .secondary))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.body.weight(.semibold))
@@ -242,7 +251,7 @@ private struct PermissionRow: View {
             switch state {
             case .granted:
                 Label("Granted", systemImage: "checkmark.circle.fill")
-                    .labelStyle(.iconOnly).font(.title2).foregroundStyle(.green)
+                    .labelStyle(.iconOnly).font(.title3).foregroundStyle(.green)
                     .transition(.scale.combined(with: .opacity))
                     .accessibilityLabel("\(title) granted")
             case .notAsked:
@@ -255,7 +264,7 @@ private struct PermissionRow: View {
                 Button("Open Settings", action: action).buttonStyle(.glass)
             }
         }
-        .padding(14)
+        .padding(.horizontal, 12).padding(.vertical, 9)
         .glassEffect(highlight ? .regular.tint(.accentColor.opacity(0.12)) : .regular, in: .rect(cornerRadius: 16))
     }
 }
