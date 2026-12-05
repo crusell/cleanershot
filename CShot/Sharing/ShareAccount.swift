@@ -7,19 +7,24 @@ import UniformTypeIdentifiers
 final class ShareAccount {
     static let shared = ShareAccount()
     private(set) var endpoint: URL?
-    var isConfigured: Bool { endpoint != nil }
+    /// False when the address is known but this Mac can't read the upload secret (e.g. a build signed by another
+    /// team, or a restored Mac): sharing then needs a reconnect, not a full new setup.
+    private(set) var hasSecret = false
+    var isConfigured: Bool { endpoint != nil && hasSecret }
+    var needsReconnect: Bool { endpoint != nil && !hasSecret }
 
     private static let endpointKey = "shareEndpoint"
 
     private init() {
         endpoint = UserDefaults.standard.url(forKey: Self.endpointKey)
-        if endpoint != nil, Keychain.read() == nil { endpoint = nil }
+        hasSecret = Keychain.read() != nil
     }
 
     func connect(endpoint: URL, token: String) throws {
         try Keychain.write(token)
         UserDefaults.standard.set(endpoint, forKey: Self.endpointKey)
         self.endpoint = endpoint
+        hasSecret = true
     }
 
     // MARK: Setup code (connect more Macs to the same Worker)
@@ -51,6 +56,7 @@ final class ShareAccount {
         Keychain.delete()
         UserDefaults.standard.removeObject(forKey: Self.endpointKey)
         endpoint = nil
+        hasSecret = false
     }
 
     /// Uploads a capture and returns its link. `expiresInDays` 0 means never.

@@ -70,7 +70,16 @@ struct SettingsView: View {
         let account = ShareAccount.shared
         return Form {
             Section {
-                if let endpoint = account.endpoint {
+                if account.needsReconnect, let endpoint = account.endpoint {
+                    Label("This Mac can't read its upload secret for \(endpoint.host() ?? "your Worker"), so it needs to reconnect. Your links keep working.",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    HStack {
+                        Button("Reconnect…") { SharingSetupWindow.shared.show() }
+                        Spacer()
+                        Button("Disconnect", role: .destructive) { account.disconnect() }
+                    }
+                } else if let endpoint = account.endpoint {
                     LabeledContent("Links open on") {
                         Text(endpoint.host() ?? endpoint.absoluteString).textSelection(.enabled)
                     }

@@ -34,6 +34,13 @@ The code holds the Worker address and the upload secret, so treat it like a pass
 
 If you run the full setup again on an account that already has the Worker, CShot asks first. Redeploying gives the Worker a new secret, so every other Mac then needs the new setup code. Existing links keep working.
 
+## Reconnect or remove
+
+- **Reconnect:** if the setup finds CShot's Worker already in your account, choose **Reconnect This Mac**. It keeps the same bucket and domain, and every existing link keeps working; it only rotates the upload secret, so other Macs need a new setup code. Settings › Sharing also offers a reconnect when this Mac can't read its secret, for example after switching between differently signed builds.
+- **Remove:** **Remove Everything from Cloudflare…** in the setup (after pasting a token) detaches the domain, deletes the Worker, deletes every shared file and the bucket, and disconnects this Mac. All links stop working.
+
+The setup window floats above other windows while you copy the token, and the shrink button turns it into a slim bar you can expand again.
+
 ## Limits
 
 - Uploads are capped by Cloudflare's request body limit: 100 MB on the Free plan.

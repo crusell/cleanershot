@@ -34,10 +34,49 @@ struct CloudflareAPI {
     func zones() async throws -> [Zone] { try await call("GET", "zones?per_page=50&status=active") }
 
     /// Creates the bucket, or reuses it if it already exists.
+    func bucketExists(_ name: String, account: String) async throws -> Bool {
+        struct List: Decodable { struct Bucket: Decodable { let name: String }; let buckets: [Bucket] }
+        let list: List = try await call("GET", "accounts/\(account)/r2/buckets?name_contains=\(name)&per_page=1000")
+        return list.buckets.contains { $0.name == name }
+    }
+
+    /// Creates the bucket, or reuses it (with all its shared files) if it already exists.
     func createBucket(_ name: String, account: String) async throws {
+        if try await bucketExists(name, account: account) { return }
         do {
             let _: Ignored = try await call("POST", "accounts/\(account)/r2/buckets", json: ["name": name])
         } catch let f as Failure where f.codes.contains(10073) {}
+    }
+
+    // MARK: Removal
+
+    /// Detaches every custom domain that points at the Worker.
+    func detachDomains(worker: String, account: String) async throws {
+        struct Domain: Decodable { let id: String }
+        let domains: [Domain] = try await call("GET", "accounts/\(account)/workers/domains?service=\(worker)")
+        for d in domains {
+            let _: Ignored = try await call("DELETE", "accounts/\(account)/workers/domains/\(d.id)")
+        }
+    }
+
+    func deleteWorker(_ name: String, account: String) async throws {
+        guard try await workerExists(name, account: account) else { return }
+        let _: Ignored = try await call("DELETE", "accounts/\(account)/workers/scripts/\(name)?force=true")
+    }
+
+    /// Deletes every object, then the bucket (R2 only deletes empty buckets).
+    func deleteBucket(_ name: String, account: String) async throws {
+        guard try await bucketExists(name, account: account) else { return }
+        struct Object: Decodable { let key: String }
+        while true {
+            let objects: [Object] = try await call("GET", "accounts/\(account)/r2/buckets/\(name)/objects?per_page=1000")
+            if objects.isEmpty { break }
+            for o in objects {
+                let key = o.key.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? o.key
+                let _: Ignored = try await call("DELETE", "accounts/\(account)/r2/buckets/\(name)/objects/\(key)")
+            }
+        }
+        let _: Ignored = try await call("DELETE", "accounts/\(account)/r2/buckets/\(name)")
     }
 
     func deployWorker(_ name: String, account: String, script: Data, bucket: String, uploadToken: String) async throws {
@@ -124,11 +163,12 @@ struct CloudflareAPI {
 /// Drives the setup guide: token → account/domain choice → deploy → test.
 @Observable
 final class SharingSetup {
-    enum Phase: Equatable { case token, choose, replaceExisting, deploying, done(URL), failed(String) }
+    enum Phase: Equatable { case token, choose, replaceExisting, deploying, done(URL), failed(String), removing, removed }
     enum StepState { case pending, running, done, failed, stillWaiting }
 
     static let workerName = "cshot-share"
     static let bucketName = "cshot-share"
+    static let removeSteps = ["Detach domain", "Delete share Worker", "Delete shared files and bucket"]
     static let steps = ["Create R2 bucket", "Deploy share Worker", "Schedule cleanup of expired links",
                         "Connect address", "Wait for the address to go live"]
     /// How long the last step waits for DNS + certificate before finishing anyway.
@@ -161,6 +201,9 @@ final class SharingSetup {
     /// Seconds left while waiting for the new address to answer; nil when not waiting.
     var waitLeft: Int?
     var code = ""
+    /// Collapsed to a small bar so other windows are reachable; the window follows this.
+    var compact = false
+    var removeStates = Array(repeating: StepState.pending, count: removeSteps.count)
 
     var zonesForAccount: [CloudflareAPI.Zone] { zones.filter { $0.account.id == account?.id } }
 
@@ -261,6 +304,32 @@ final class SharingSetup {
         } catch {
             phase = .failed(error.localizedDescription)
         }
+    }
+
+    /// Removes everything CShot created in the account: domain, Worker, files and bucket. Links stop working.
+    func removeEverything() async {
+        guard let account else { return }
+        let api = CloudflareAPI(token: token.trimmingCharacters(in: .whitespacesAndNewlines))
+        removeStates = removeStates.map { _ in .pending }
+        phase = .removing
+        let work: [() async throws -> Void] = [
+            { try await api.detachDomains(worker: Self.workerName, account: account.id) },
+            { try await api.deleteWorker(Self.workerName, account: account.id) },
+            { try await api.deleteBucket(Self.bucketName, account: account.id) },
+        ]
+        for (i, step) in work.enumerated() {
+            removeStates[i] = .running
+            do {
+                try await step()
+                removeStates[i] = .done
+            } catch {
+                removeStates[i] = .failed
+                phase = .failed("Couldn't finish removing: \(error.localizedDescription)")
+                return
+            }
+        }
+        ShareAccount.shared.disconnect()
+        phase = .removed
     }
 
     private static func randomToken() -> String {
