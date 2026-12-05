@@ -72,7 +72,12 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
 
     func stop() async {
         guard let stream else { return }
-        try? await stream.stopCapture()   // file is finalized -> recordingOutputDidFinishRecording
+        do {
+            try await stream.stopCapture()   // file is finalized -> recordingOutputDidFinishRecording
+        } catch {
+            cleanUp()
+            onError?(error)
+        }
     }
 
     private func cleanUp() {

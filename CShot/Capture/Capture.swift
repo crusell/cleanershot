@@ -111,13 +111,17 @@ enum Library {
         return f
     }()
 
+    /// Names handed out this session: writes are async, so a file may not exist yet when the next name is picked.
+    private static var issued: Set<URL> = []
+
     static func newURL(ext: String) -> URL {
         let name = "CShot \(stamp.string(from: .now))"
         var url = folder.appending(path: "\(name).\(ext)")
         var n = 2
-        while FileManager.default.fileExists(atPath: url.path) {
+        while issued.contains(url) || FileManager.default.fileExists(atPath: url.path) {
             url = folder.appending(path: "\(name) (\(n)).\(ext)"); n += 1
         }
+        issued.insert(url)
         return url
     }
 
@@ -152,15 +156,22 @@ enum Library {
 
     /// Puts a capture file on the clipboard, plus its PNG data for apps that paste images.
     static func copyToPasteboard(_ url: URL, png: Data?) {
+        copyToPasteboard(url, data: png, type: .png)
+    }
+
+    private static func copyToPasteboard(_ url: URL, data: Data?, type: NSPasteboard.PasteboardType) {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.writeObjects([url as NSURL])
-        if let png { pb.setData(png, forType: .png) }
+        if let data { pb.setData(data, forType: type) }
     }
 
-    /// Copies a capture from disk, reading screenshot data off the main thread.
+    /// Copies a capture from disk. Images also go on as data of their own type (PNG, GIF), read off the main thread.
     static func copy(_ url: URL, isVideo: Bool) async {
-        copyToPasteboard(url, png: isVideo ? nil : await readFile(url))
+        guard !isVideo, let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image) else {
+            return copyToPasteboard(url, data: nil, type: .png)
+        }
+        copyToPasteboard(url, data: await readFile(url), type: NSPasteboard.PasteboardType(type.identifier))
     }
 
     @concurrent

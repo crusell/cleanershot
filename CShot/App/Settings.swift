@@ -173,14 +173,13 @@ final class Settings {
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url,
               let bookmark = try? url.bookmarkData(options: .withSecurityScope) else { return }
-        if saveFolder != Self.defaultFolder { saveFolder.stopAccessingSecurityScopedResource() }
+        // The old folder's access stays open so its drawer items keep working this session.
         _ = url.startAccessingSecurityScopedResource()
         d.set(bookmark, forKey: "saveFolder")
         saveFolder = url
     }
 
     func resetSaveFolder() {
-        if saveFolder != Self.defaultFolder { saveFolder.stopAccessingSecurityScopedResource() }
         d.removeObject(forKey: "saveFolder")
         saveFolder = Self.defaultFolder
         try? FileManager.default.createDirectory(at: saveFolder, withIntermediateDirectories: true)

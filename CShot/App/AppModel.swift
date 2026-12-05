@@ -3,13 +3,15 @@ import ScreenCaptureKit
 
 @Observable
 final class AppModel {
+    // Settings first: it opens the save folder's security scope, which the store needs to find its files.
+    @ObservationIgnored private let settings = Settings.shared
     let store = DrawerStore()
     let recorder = Recorder()
-    @ObservationIgnored private let settings = Settings.shared
     @ObservationIgnored private lazy var drawer = DrawerPanel(store: store, open: { [weak self] in self?.open($0) },
                                                               pin: { PinWindows.shared.pin($0.url) })
     @ObservationIgnored private var lastArea: (rect: CGRect, display: CGDirectDisplayID)?
     @ObservationIgnored private var isScrolling = false
+    @ObservationIgnored private var isStartingRecording = false
 
     init() {
         recorder.onFinish = { [weak self] in self?.added($0) }
@@ -121,6 +123,9 @@ final class AppModel {
 
     private func toggleRecording() async {
         if recorder.isRecording { return await recorder.stop() }
+        guard !isStartingRecording else { return }
+        isStartingRecording = true
+        defer { isStartingRecording = false }
         guard let (rect, screen) = await pickArea() else { return }
         if settings.recordCountdown, !(await HUD.countdown(3, on: screen)) { return }
 
