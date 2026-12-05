@@ -7,7 +7,7 @@ Capture an area, a window or the whole screen, record video, and keep everything
 
 ![macOS 26+](https://img.shields.io/badge/macOS-26%2B-black) ![Swift 6](https://img.shields.io/badge/Swift-6-orange) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
-**[⬇ Download CleanerShot for macOS](https://github.com/crusell/cleanershot/releases/latest/download/CShot.dmg)** · notarized, universal, macOS 26+ · [Install notes](#install)
+**[⬇ Download CleanerShot for macOS](https://github.com/crusell/cleanershot/releases/latest/download/CleanerShot.dmg)** · notarized, universal, macOS 26+ · [Install notes](#install)
 
 ---
 
@@ -76,7 +76,7 @@ While selecting: <kbd>Space</kbd> toggles area / window, <kbd>Esc</kbd> cancels.
 
 ## Install
 
-**[Download CleanerShot for macOS](https://github.com/crusell/cleanershot/releases/latest/download/CShot.dmg)** (notarized, universal, macOS 26+). Open the DMG and drag CleanerShot to Applications. All versions are under [Releases](https://github.com/crusell/cleanershot/releases).
+**[Download CleanerShot for macOS](https://github.com/crusell/cleanershot/releases/latest/download/CleanerShot.dmg)** (notarized, universal, macOS 26+). Open the DMG and drag CleanerShot to Applications. All versions are under [Releases](https://github.com/crusell/cleanershot/releases).
 
 On first launch a **welcome guide** walks you through permissions with live status. Click *Grant Access* for **Screen & System Audio Recording**, turn CleanerShot on in System Settings, then click *Relaunch CleanerShot*. The guide reopens at launch until that permission is on, and is always available from the menu (*Welcome Guide…*). The microphone and camera are only requested when you turn on *Record Microphone* or *Show Webcam*.
 
