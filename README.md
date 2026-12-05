@@ -7,6 +7,8 @@ Capture an area, a window or the whole screen, record video, and keep everything
 
 ![macOS 26+](https://img.shields.io/badge/macOS-26%2B-black) ![Swift 6](https://img.shields.io/badge/Swift-6-orange) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
+**[⬇ Download CShot for macOS](https://github.com/crusell/cshot/releases/latest/download/CShot.dmg)** · notarized, universal, macOS 26+ · [Install notes](#install)
+
 ---
 
 ## Why CShot
