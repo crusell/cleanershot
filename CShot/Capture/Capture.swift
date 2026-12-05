@@ -8,12 +8,12 @@ enum CaptureError: LocalizedError {
         switch self {
         case .noDisplay: "Could not find the display to capture."
         case .writeFailed: "Could not write the capture to disk."
-        case .microphoneDenied: "CShot doesn't have access to the microphone."
+        case .microphoneDenied: "CleanerShot doesn't have access to the microphone."
         }
     }
 }
 
-/// Still-image capture via ScreenCaptureKit. CShot's own windows (overlay, drawer, menu) are always excluded.
+/// Still-image capture via ScreenCaptureKit. CleanerShot's own windows (overlay, drawer, menu) are always excluded.
 enum Capture {
     /// `onScreenOnly: false` also lists windows that were just created and aren't composited yet.
     static func shareableContent(onScreenOnly: Bool = true) async throws -> SCShareableContent {
@@ -30,8 +30,8 @@ enum Capture {
         return d
     }
 
-    /// Display filter that hides CShot's own windows (except `including`, e.g. webcam / click overlays that
-    /// should appear in a recording). Exclusion is by app, so CShot windows opened later are hidden too.
+    /// Display filter that hides CleanerShot's own windows (except `including`, e.g. webcam / click overlays that
+    /// should appear in a recording). Exclusion is by app, so CleanerShot windows opened later are hidden too.
     /// Hiding desktop icons needs a per-window list instead, which only covers windows that exist now.
     static func filter(_ display: SCDisplay, _ content: SCShareableContent, including: Set<CGWindowID> = [],
                        hidingDesktopIcons: Bool) -> SCContentFilter {
@@ -115,7 +115,7 @@ enum Library {
     private static var issued: Set<URL> = []
 
     static func newURL(ext: String) -> URL {
-        let name = "CShot \(stamp.string(from: .now))"
+        let name = "CleanerShot \(stamp.string(from: .now))"
         var url = folder.appending(path: "\(name).\(ext)")
         var n = 2
         while issued.contains(url) || FileManager.default.fileExists(atPath: url.path) {

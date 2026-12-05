@@ -34,7 +34,7 @@ final class ShareAccount {
     private static let codePrefix = "cshot-share-1:"
     private struct CodePayload: Codable { let e: URL; let t: String }
 
-    /// One string with the Worker address and upload secret, to paste into CShot on another Mac.
+    /// One string with the Worker address and upload secret, to paste into CleanerShot on another Mac.
     var setupCode: String? {
         guard let endpoint, let token,
               let json = try? JSONEncoder().encode(CodePayload(e: endpoint, t: token)) else { return nil }
@@ -128,10 +128,10 @@ enum ShareError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notConfigured: "Sharing isn't set up yet."
-        case .unauthorized: "Your share Worker rejected CShot's token. Run the sharing setup again."
+        case .unauthorized: "Your share Worker rejected CleanerShot's token. Run the sharing setup again."
         case .notLiveYet(let host):
             "\(host) isn't reachable from this Mac yet. A new sharing address needs its DNS record and certificate to spread across the internet, which usually takes a few minutes and occasionally up to an hour. Settings › Sharing shows when it's live and can help clear this Mac's DNS cache."
-        case .badCode: "That isn't a CShot setup code. Copy it again from Settings › Sharing on the other Mac."
+        case .badCode: "That isn't a CleanerShot setup code. Copy it again from Settings › Sharing on the other Mac."
         case .tooLarge: "This file is too large for your Cloudflare plan (100 MB on Free)."
         case .otherWorker(let host):
             "This link was shared through \(host), which this Mac is no longer connected to. Delete it in that Cloudflare account."
@@ -140,7 +140,7 @@ enum ShareError: LocalizedError {
     }
 }
 
-/// The upload token, as a generic password in CShot's own Keychain.
+/// The upload token, as a generic password in CleanerShot's own Keychain.
 enum Keychain {
     private static let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword,
                                                  kSecAttrService: "com.cshot.app.share",

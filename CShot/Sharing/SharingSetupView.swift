@@ -92,7 +92,7 @@ struct SharingSetupView: View {
                     case .replaceExisting: replaceStep
                     case .removed: removedCard
                     case .removing, .failed where setup.lastRunRemoved:
-                        progress(number: nil, title: "Removing from Cloudflare", detail: "Deleting what CShot created in your account.")
+                        progress(number: nil, title: "Removing from Cloudflare", detail: "Deleting what CleanerShot created in your account.")
                     case .deploying, .failed:
                         progress(number: 4, title: "Setting up", detail: "Usually under a minute. A new domain can take a couple of minutes to go live.")
                     case .done(let url): done(url)
@@ -120,7 +120,7 @@ struct SharingSetupView: View {
         VStack(alignment: .leading, spacing: 5) {
             Image(systemName: "link.icloud").font(.system(size: 28, weight: .medium)).foregroundStyle(.tint)
             Text("Share links on your own domain").font(.title3.bold())
-            Text("CShot puts a small Worker and an R2 bucket in your Cloudflare account. Your captures are stored there and shared from your domain. CShot never sees your Cloudflare password, and nothing passes through anyone else's servers.")
+            Text("CleanerShot puts a small Worker and an R2 bucket in your Cloudflare account. Your captures are stored there and shared from your domain. CleanerShot never sees your Cloudflare password, and nothing passes through anyone else's servers.")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -172,7 +172,7 @@ struct SharingSetupView: View {
     }
 
     private var replaceStep: some View {
-        Card(number: nil, title: "CShot sharing already exists in this account",
+        Card(number: nil, title: "CleanerShot sharing already exists in this account",
              detail: "Reconnect to keep using it from this Mac: the same bucket and domain, and every link keeps working. Other Macs then need a new setup code. Or paste another Mac's setup code instead.") {
             Image(systemName: "arrow.triangle.2.circlepath").font(.title2).foregroundStyle(.tint)
         } extra: {
@@ -189,7 +189,7 @@ struct SharingSetupView: View {
 
     private func confirmRemove() {
         let alert = NSAlert()
-        alert.messageText = "Remove CShot sharing from Cloudflare?"
+        alert.messageText = "Remove CleanerShot sharing from Cloudflare?"
         alert.informativeText = "This deletes the share Worker, detaches its domain, and deletes the bucket with every shared file. All links stop working. This can't be undone."
         alert.alertStyle = .critical
         alert.addButton(withTitle: "Remove Everything").hasDestructiveAction = true
@@ -224,7 +224,7 @@ struct SharingSetupView: View {
                 Text("The subdomain must not be in use yet; Cloudflare creates its DNS record and certificate.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Button("Remove CShot Sharing from This Account…", role: .destructive) { confirmRemove() }
+            Button("Remove CleanerShot Sharing from This Account…", role: .destructive) { confirmRemove() }
                 .buttonStyle(.borderless).font(.caption)
         }
     }
@@ -263,7 +263,7 @@ struct SharingSetupView: View {
             Image(systemName: "checkmark.circle.fill").font(.title).foregroundStyle(.green)
         } extra: {
             ShareLiveStatusView(host: url.host() ?? url.absoluteString)
-            Text("You can delete the API token in Cloudflare now; CShot doesn't need it again. Choose how long links last in Settings › Sharing.")
+            Text("You can delete the API token in Cloudflare now; CleanerShot doesn't need it again. Choose how long links last in Settings › Sharing.")
                 .font(.callout).foregroundStyle(.secondary)
         }
     }

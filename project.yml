@@ -49,20 +49,21 @@ targets:
     info:
       path: CShot/Info.plist
       properties:
-        CFBundleDisplayName: CShot
+        CFBundleDisplayName: CleanerShot
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.productivity
-        NSMicrophoneUsageDescription: "CShot records your microphone only when you turn it on for a screen recording."
-        NSCameraUsageDescription: "CShot shows your webcam in screen recordings only when you turn it on."
-        SUFeedURL: https://github.com/crusell/cshot/releases/latest/download/appcast.xml
+        NSMicrophoneUsageDescription: "CleanerShot records your microphone only when you turn it on for a screen recording."
+        NSCameraUsageDescription: "CleanerShot shows your webcam in screen recordings only when you turn it on."
+        SUFeedURL: https://github.com/crusell/cleanershot/releases/latest/download/appcast.xml
         SUPublicEDKey: ZEIZPYyrOAQBa0NawZQ9nrTAq2h63swXqwkoHe71yp0=
         SUEnableInstallerLauncherService: true
         SUEnableAutomaticChecks: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.cshot.app
+        PRODUCT_BUNDLE_IDENTIFIER: com.cshot.app   # kept from the CShot days: permissions, settings and updates depend on it
+        PRODUCT_NAME: CleanerShot
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     scheme:
       testTargets: [CShotTests]

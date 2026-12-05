@@ -16,11 +16,11 @@ Releases are signed with Developer ID, notarized and built on a maintainer's Mac
 ## Each release
 
 1. Bump `MARKETING_VERSION` **and** `CURRENT_PROJECT_VERSION` in `project.yml` (Sparkle compares the build number, so it must always go up), then merge to `main`.
-2. `scripts/release.sh` builds a universal app, checks the signature, notarizes and staples the app and the DMG, and writes `build/release/CShot-<version>.dmg` and `.zip`.
+2. `scripts/release.sh` builds a universal app, checks the signature, notarizes and staples the app and the DMG, and writes `build/release/CleanerShot-<version>.dmg` and `.zip`.
    Use `--no-notarize` for a quick local signing check.
 3. Tag `v<version>`, push the tag, and attach all five files (versioned and unversioned DMG/zip, plus `appcast.xml`) to the GitHub release, marked latest.
-   The unversioned `CShot.dmg` keeps `https://github.com/crusell/cshot/releases/latest/download/CShot.dmg` pointing at the newest release.
+   The unversioned `CleanerShot.dmg` keeps `https://github.com/crusell/cleanershot/releases/latest/download/CleanerShot.dmg` pointing at the newest release.
 
 ## Updates
 
-Installed apps check `https://github.com/crusell/cshot/releases/latest/download/appcast.xml`. Sparkle verifies the EdDSA signature on the zip before installing.
+Installed apps check `https://github.com/crusell/cleanershot/releases/latest/download/appcast.xml`. Sparkle verifies the EdDSA signature on the zip before installing.

@@ -1,17 +1,17 @@
-<p align="center"><img src="design/icon/preview.png" width="160" alt="CShot icon"></p>
+<p align="center"><img src="design/icon/preview.png" width="160" alt="CleanerShot icon"></p>
 
-# CShot
+# CleanerShot
 
 **A tiny, native screenshot and screen recorder for macOS.**
 Capture an area, a window or the whole screen, record video, and keep everything at hand in a floating drawer — in a tiny app whose only dependency is Sparkle, for updates.
 
 ![macOS 26+](https://img.shields.io/badge/macOS-26%2B-black) ![Swift 6](https://img.shields.io/badge/Swift-6-orange) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
-**[⬇ Download CShot for macOS](https://github.com/crusell/cshot/releases/latest/download/CShot.dmg)** · notarized, universal, macOS 26+ · [Install notes](#install)
+**[⬇ Download CleanerShot for macOS](https://github.com/crusell/cleanershot/releases/latest/download/CShot.dmg)** · notarized, universal, macOS 26+ · [Install notes](#install)
 
 ---
 
-## Why CShot
+## Why CleanerShot
 
 - **Native and fast.** Swift 6, SwiftUI + AppKit, ScreenCaptureKit. No Electron, no web views, no frameworks to download.
 - **Thin.** One menu-bar app, ~2,650 lines of Swift, under 2 MB on disk. Nothing runs in the background except a hotkey listener.
@@ -27,7 +27,7 @@ Capture an area, a window or the whole screen, record video, and keep everything
 | **Window** | Hover to highlight, click to capture, with the window's shadow on a transparent background. Press <kbd>Space</kbd> to switch between area and window. |
 | **Fullscreen** | The display under the mouse pointer, at native resolution. |
 | **Previous area** | Re-captures the last area in one keystroke. |
-| **Scrolling capture** | Select an area, scroll, and CShot stitches the frames into one tall image. |
+| **Scrolling capture** | Select an area, scroll, and CleanerShot stitches the frames into one tall image. |
 | **Self-timer** | Select an area, then capture after 3, 5 or 10 seconds. |
 | **Capture text (OCR)** | Select an area and its text is recognized on-device with Vision and copied to the clipboard. |
 | **Hide desktop icons** | Optional: keep desktop clutter out of your screenshots. |
@@ -54,7 +54,7 @@ Capture an area, a window or the whole screen, record video, and keep everything
 ### Settings
 Save folder, after-capture behaviour (copy / show drawer / open editor), self-timer length, recording overlays and audio, **customizable global shortcuts** (or take over the Mac's own ⇧⌘3, ⇧⌘4 and ⇧⌘5), sharing (setup and link expiry), automatic updates, and launch at login.
 
-CShot's own UI (overlay, drawer, menu, toasts) is never captured. The webcam bubble and click rings are captured on purpose.
+CleanerShot's own UI (overlay, drawer, menu, toasts) is never captured. The webcam bubble and click rings are captured on purpose.
 
 ## Keyboard shortcuts
 
@@ -76,16 +76,16 @@ While selecting: <kbd>Space</kbd> toggles area / window, <kbd>Esc</kbd> cancels.
 
 ## Install
 
-**[Download CShot for macOS](https://github.com/crusell/cshot/releases/latest/download/CShot.dmg)** (notarized, universal, macOS 26+). Open the DMG and drag CShot to Applications. All versions are under [Releases](https://github.com/crusell/cshot/releases).
+**[Download CleanerShot for macOS](https://github.com/crusell/cleanershot/releases/latest/download/CShot.dmg)** (notarized, universal, macOS 26+). Open the DMG and drag CleanerShot to Applications. All versions are under [Releases](https://github.com/crusell/cleanershot/releases).
 
-On first launch a **welcome guide** walks you through permissions with live status. Click *Grant Access* for **Screen & System Audio Recording**, turn CShot on in System Settings, then click *Relaunch CShot*. The guide reopens at launch until that permission is on, and is always available from the menu (*Welcome Guide…*). The microphone and camera are only requested when you turn on *Record Microphone* or *Show Webcam*.
+On first launch a **welcome guide** walks you through permissions with live status. Click *Grant Access* for **Screen & System Audio Recording**, turn CleanerShot on in System Settings, then click *Relaunch CleanerShot*. The guide reopens at launch until that permission is on, and is always available from the menu (*Welcome Guide…*). The microphone and camera are only requested when you turn on *Record Microphone* or *Show Webcam*.
 
 ## Build from source
 
 Requirements: macOS 26, Xcode 26 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 
 ```bash
-git clone https://github.com/crusell/cshot.git && cd cshot
+git clone https://github.com/crusell/cleanershot.git && cd cshot
 ```
 
 ```bash

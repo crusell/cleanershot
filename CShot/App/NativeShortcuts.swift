@@ -2,12 +2,12 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// Lets CShot take over macOS's own screenshot shortcuts (⇧⌘3, ⇧⌘4, ⇧⌘5).
+/// Lets CleanerShot take over macOS's own screenshot shortcuts (⇧⌘3, ⇧⌘4, ⇧⌘5).
 /// macOS keeps those for itself while they're on, and a sandboxed app can't turn them off, so the user does
-/// that in System Settings; CShot watches for it and then switches its shortcuts.
+/// that in System Settings; CleanerShot watches for it and then switches its shortcuts.
 @Observable
 final class NativeShortcuts {
-    /// What the native combinations do in CShot.
+    /// What the native combinations do in CleanerShot.
     static let mapping: [(action: HotKeyAction, shortcut: Shortcut)] = [
         (.captureFullscreen, Shortcut(keyCode: kVK_ANSI_3, modifiers: shiftKey | cmdKey, key: "3")),
         (.captureArea, Shortcut(keyCode: kVK_ANSI_4, modifiers: shiftKey | cmdKey, key: "4")),
@@ -30,10 +30,10 @@ final class NativeShortcuts {
         if owns != systemOwnsThem { systemOwnsThem = owns }
     }
 
-    /// Gives the native combinations to CShot, taking them away from any other CShot action.
+    /// Gives the native combinations to CleanerShot, taking them away from any other CleanerShot action.
     func use() { Settings.shared.assign(Self.mapping.map { ($0.action, $0.shortcut) }) }
 
-    /// Back to CShot's own ⌥⇧⌘ shortcuts for the three actions.
+    /// Back to CleanerShot's own ⌥⇧⌘ shortcuts for the three actions.
     func restore() { Settings.shared.assign(Self.mapping.map { ($0.action, $0.action.defaultShortcut) }) }
 
     /// Reads `com.apple.symbolichotkeys` (read-only sandbox exception). A missing entry means the default: on.
@@ -59,8 +59,8 @@ struct NativeShortcutsCard: View {
                 Image(systemName: "command").font(.title3).foregroundStyle(.tint).frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Use the Mac's own screenshot keys").font(.body.weight(.semibold))
-                    Text(native.inUse ? "CShot answers ⇧⌘3, ⇧⌘4 and ⇧⌘5 instead of macOS."
-                                      : "Make ⇧⌘3, ⇧⌘4 and ⇧⌘5 open CShot instead of macOS's Screenshot.")
+                    Text(native.inUse ? "CleanerShot answers ⇧⌘3, ⇧⌘4 and ⇧⌘5 instead of macOS."
+                                      : "Make ⇧⌘3, ⇧⌘4 and ⇧⌘5 open CleanerShot instead of macOS's Screenshot.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
@@ -96,7 +96,7 @@ struct NativeShortcutsCard: View {
 
     private var turnOffSteps: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("First turn off macOS's versions. CShot notices automatically:").font(.callout.weight(.medium))
+            Text("First turn off macOS's versions. CleanerShot notices automatically:").font(.callout.weight(.medium))
             Text("1. Open Keyboard Settings, then click **Keyboard Shortcuts…**\n2. Choose **Screenshots** in the sidebar\n3. Untick all the shortcuts there and click **Done**")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
@@ -110,7 +110,7 @@ struct NativeShortcutsCard: View {
                 if native.systemOwnsThem {
                     Button("Open Keyboard Settings") { SystemSettings.open(.keyboard) }.buttonStyle(.glass)
                 }
-                Button("Use CShot's Own Shortcuts") { native.restore() }.buttonStyle(.glass)
+                Button("Use CleanerShot's Own Shortcuts") { native.restore() }.buttonStyle(.glass)
             } else if native.systemOwnsThem {
                 Button("Open Keyboard Settings") { SystemSettings.open(.keyboard) }.buttonStyle(.glassProminent)
             } else {

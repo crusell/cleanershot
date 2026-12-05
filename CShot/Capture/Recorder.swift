@@ -62,7 +62,7 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
 
         self.stream = stream
         self.url = url
-        let frame = NSPanel.regionFrame(around: rect, color: .systemRed)   // CShot's own, so not recorded
+        let frame = NSPanel.regionFrame(around: rect, color: .systemRed)   // CleanerShot's own, so not recorded
         frame.orderFrontRegardless()
         self.frame = frame
         let began = Date.now

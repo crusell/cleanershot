@@ -33,7 +33,7 @@ final class Permissions {
 
     func requestScreen() {
         screenRequested = true
-        // Adds CShot to the list and shows the system prompt the first time; afterwards opens Settings.
+        // Adds CleanerShot to the list and shows the system prompt the first time; afterwards opens Settings.
         if !CGRequestScreenCaptureAccess() { SystemSettings.open(.screenRecording) }
     }
 
@@ -126,7 +126,7 @@ private struct OnboardingView: View {
                 }
             }
             shortcuts
-            Toggle("Launch CShot at login", isOn: $settings.launchAtLogin)
+            Toggle("Launch CleanerShot at login", isOn: $settings.launchAtLogin)
                 .toggleStyle(.switch)
             footer
         }
@@ -141,9 +141,9 @@ private struct OnboardingView: View {
         VStack(spacing: 6) {
             Image("Logo").resizable().interpolation(.high).frame(width: 64, height: 64)
                 .accessibilityHidden(true)
-            Text("Welcome to CShot").font(.title.bold())
+            Text("Welcome to CleanerShot").font(.title.bold())
             Text(permissions.screen
-                 ? "You're all set. CShot lives in your menu bar."
+                 ? "You're all set. CleanerShot lives in your menu bar."
                  : "One permission and you're ready to capture.")
                 .foregroundStyle(.secondary)
                 .contentTransition(.opacity)
@@ -159,10 +159,10 @@ private struct OnboardingView: View {
         if permissions.screenRequested && !permissions.screen {
             HStack(spacing: 10) {
                 Image(systemName: "info.circle").foregroundStyle(.secondary)
-                Text("Turned it on in System Settings? macOS applies it after CShot restarts.")
+                Text("Turned it on in System Settings? macOS applies it after CleanerShot restarts.")
                     .font(.callout).foregroundStyle(.secondary)
                 Spacer()
-                Button("Relaunch CShot") { Permissions.relaunch() }.buttonStyle(.glassProminent)
+                Button("Relaunch CleanerShot") { Permissions.relaunch() }.buttonStyle(.glassProminent)
             }
             .padding(12)
             .glassEffect(.regular, in: .rect(cornerRadius: 14))

@@ -1,6 +1,6 @@
 # Sharing links (Cloudflare)
 
-CShot can turn a capture into a link on **your own domain**, served from **your own Cloudflare account**. Nothing passes through anyone else's servers.
+CleanerShot can turn a capture into a link on **your own domain**, served from **your own Cloudflare account**. Nothing passes through anyone else's servers.
 
 ## How it works
 
@@ -17,26 +17,26 @@ The Worker source is [`CShot/Sharing/worker.js`](../CShot/Sharing/worker.js). Te
 Settings › Sharing › **Set Up Sharing…**, or **Copy Link** before setup:
 
 1. Create a free Cloudflare account. R2 asks for a payment method once; the free tier includes 10 GB.
-2. **Create Token** opens Cloudflare with the needed permissions pre-filled: Account Settings Read, Workers Scripts Edit, Workers R2 Storage Edit, Zone Read, Workers Routes Edit, DNS Edit. Paste the token into CShot.
+2. **Create Token** opens Cloudflare with the needed permissions pre-filled: Account Settings Read, Workers Scripts Edit, Workers R2 Storage Edit, Zone Read, Workers Routes Edit, DNS Edit. Paste the token into CleanerShot.
 3. Pick a domain on your account plus a subdomain (e.g. `share.example.com`), or a free `workers.dev` address.
-4. CShot creates the bucket, deploys the Worker with a fresh random upload secret, adds the cleanup cron, attaches the address, and tests it.
+4. CleanerShot creates the bucket, deploys the Worker with a fresh random upload secret, adds the cleanup cron, attaches the address, and tests it.
 
-The API token is used only during setup and never stored, so you can delete it in Cloudflare afterwards. CShot keeps just the Worker address (preferences) and the upload secret (Keychain, this Mac only).
+The API token is used only during setup and never stored, so you can delete it in Cloudflare afterwards. CleanerShot keeps just the Worker address (preferences) and the upload secret (Keychain, this Mac only).
 
 ## More than one Mac
 
 Set up once, then connect your other Macs with a **setup code**. No Cloudflare token is needed.
 
 1. On the Mac that's set up: Settings › Sharing › **Copy Setup Code**.
-2. On the other Mac: open the sharing setup and paste it under **Already set up on another Mac?** CShot checks that the Worker accepts it before saving.
+2. On the other Mac: open the sharing setup and paste it under **Already set up on another Mac?** CleanerShot checks that the Worker accepts it before saving.
 
 The code holds the Worker address and the upload secret, so treat it like a password. Universal Clipboard or AirDrop are good ways to move it.
 
-If you run the full setup again on an account that already has the Worker, CShot asks first. Redeploying gives the Worker a new secret, so every other Mac then needs the new setup code. Existing links keep working.
+If you run the full setup again on an account that already has the Worker, CleanerShot asks first. Redeploying gives the Worker a new secret, so every other Mac then needs the new setup code. Existing links keep working.
 
 ## Reconnect or remove
 
-- **Reconnect:** if the setup finds CShot's Worker already in your account, choose **Reconnect This Mac**. It keeps the same bucket and domain, and every existing link keeps working; it only rotates the upload secret, so other Macs need a new setup code. Settings › Sharing also offers a reconnect when this Mac can't read its secret, for example after switching between differently signed builds.
+- **Reconnect:** if the setup finds CleanerShot's Worker already in your account, choose **Reconnect This Mac**. It keeps the same bucket and domain, and every existing link keeps working; it only rotates the upload secret, so other Macs need a new setup code. Settings › Sharing also offers a reconnect when this Mac can't read its secret, for example after switching between differently signed builds.
 - **Remove:** **Remove Everything from Cloudflare…** in the setup (after pasting a token) detaches the domain, deletes the Worker, deletes every shared file and the bucket, and disconnects this Mac. All links stop working.
 
 The setup window floats above other windows while you copy the token, and the shrink button turns it into a slim bar you can expand again.

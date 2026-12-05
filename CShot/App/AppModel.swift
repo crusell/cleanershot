@@ -82,7 +82,7 @@ final class AppModel {
     }
 
     private func selfTimer() async {
-        // The countdown panel is CShot's own window, so it's excluded from the capture: no settle delay needed.
+        // The countdown panel is CleanerShot's own window, so it's excluded from the capture: no settle delay needed.
         guard let (rect, screen) = await pickArea(), await HUD.countdown(settings.selfTimerSeconds, on: screen) else { return }
         await saveArea(rect, on: screen)
     }
@@ -212,8 +212,8 @@ final class AppModel {
         let denied = (error as NSError).domain == SCStreamErrorDomain
             && (error as NSError).code == SCStreamError.userDeclined.rawValue
         if denied {
-            alert.messageText = "CShot needs Screen Recording permission"
-            alert.informativeText = "Allow CShot in System Settings › Privacy & Security › Screen & System Audio Recording."
+            alert.messageText = "CleanerShot needs Screen Recording permission"
+            alert.informativeText = "Allow CleanerShot in System Settings › Privacy & Security › Screen & System Audio Recording."
             alert.addButton(withTitle: "Open Settings")
             alert.addButton(withTitle: "Cancel")
         }

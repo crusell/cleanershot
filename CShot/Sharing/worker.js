@@ -1,4 +1,4 @@
-// CShot share Worker. Deployed into the user's own Cloudflare account by CShot's setup guide.
+// CleanerShot share Worker. Deployed into the user's own Cloudflare account by CleanerShot's setup guide.
 // Bindings: BUCKET (R2), UPLOAD_TOKEN (secret). Daily cron deletes expired shares.
 //
 //   PUT    /api/upload?name=<file name>&expires=<unix seconds|0>   (Bearer token, body = file) -> { id, url }
@@ -26,7 +26,7 @@ export default {
     }
 
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
-    if (parts.length === 0) return page("CShot", `<p class="muted">Screenshots shared with <a href="https://github.com/crusell/cshot">CShot</a>.</p>`, 200);
+    if (parts.length === 0) return page("CleanerShot", `<p class="muted">Screenshots shared with <a href="https://github.com/crusell/cleanershot">CleanerShot</a>.</p>`, 200);
     const id = parts[0];
     if (!ID.test(id) || parts.length > 2 || (parts[1] && parts[1] !== "raw")) return notFound();
 

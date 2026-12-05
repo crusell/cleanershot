@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 /// Minimal Cloudflare API client used once, by the setup guide, to deploy the share Worker into the user's account.
-/// The API token lives only in memory; afterwards CShot keeps just the Worker URL and its own upload token.
+/// The API token lives only in memory; afterwards CleanerShot keeps just the Worker URL and its own upload token.
 struct CloudflareAPI {
     let token: String
     private static let base = URL(string: "https://api.cloudflare.com/client/v4/")!
@@ -191,7 +191,7 @@ final class SharingSetup {
         c.queryItems = [URLQueryItem(name: "permissionGroupKeys", value: "[\(perms)]"),
                         URLQueryItem(name: "accountId", value: "*"),
                         URLQueryItem(name: "zoneId", value: "all"),
-                        URLQueryItem(name: "name", value: "CShot sharing setup")]
+                        URLQueryItem(name: "name", value: "CleanerShot sharing setup")]
         return c.url!
     }()
 
@@ -306,7 +306,7 @@ final class SharingSetup {
         }
     }
 
-    /// Removes everything CShot created in the account: domain, Worker, files and bucket. Links stop working.
+    /// Removes everything CleanerShot created in the account: domain, Worker, files and bucket. Links stop working.
     func removeEverything() async {
         guard let account else { return }
         let api = api

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "About CShot": icon, version, author, license and a link to the source.
+/// "About CleanerShot": icon, version, author, license and a link to the source.
 struct AboutView: View {
     private let info = Bundle.main.infoDictionary ?? [:]
     private var version: String {
@@ -13,7 +13,7 @@ struct AboutView: View {
             Image("Logo")
                 .resizable().interpolation(.high).frame(width: 128, height: 128)
                 .accessibilityHidden(true)
-            Text("CShot").font(.title.bold())
+            Text("CleanerShot").font(.title.bold())
             Text(version).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
             Text("A tiny, native screenshot and screen recorder for macOS.")
                 .multilineTextAlignment(.center)
@@ -24,9 +24,9 @@ struct AboutView: View {
             }
             .font(.callout).foregroundStyle(.secondary)
             HStack {
-                Link("GitHub", destination: URL(string: "https://github.com/crusell/cshot")!)
+                Link("GitHub", destination: URL(string: "https://github.com/crusell/cleanershot")!)
                 Text("·").foregroundStyle(.tertiary)
-                Link("License", destination: URL(string: "https://github.com/crusell/cshot/blob/main/LICENSE")!)
+                Link("License", destination: URL(string: "https://github.com/crusell/cleanershot/blob/main/LICENSE")!)
             }
             .padding(.top, 6)
         }

@@ -142,7 +142,7 @@ final class Settings {
         }
     }
 
-    /// Save folder chosen by the user (security-scoped bookmark), or ~/Pictures/CShot.
+    /// Save folder chosen by the user (security-scoped bookmark), or ~/Pictures/CleanerShot.
     private(set) var saveFolder: URL
 
     private init() {
@@ -178,7 +178,10 @@ final class Settings {
 
     static let defaultFolder: URL = {
         let home = URL(fileURLWithPath: String(cString: getpwuid(getuid())!.pointee.pw_dir))
-        return home.appending(path: "Pictures/CShot", directoryHint: .isDirectory)
+        // Before the rename the app was called CShot: keep using that folder if it's there.
+        let old = home.appending(path: "Pictures/CShot", directoryHint: .isDirectory)
+        if FileManager.default.fileExists(atPath: old.path) { return old }
+        return home.appending(path: "Pictures/CleanerShot", directoryHint: .isDirectory)
     }()
 
     func chooseSaveFolder() {

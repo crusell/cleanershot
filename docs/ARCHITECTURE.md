@@ -1,6 +1,6 @@
 # Architecture
 
-CShot is a menu-bar-only app (`LSUIElement`). It has no main window, no Dock icon and no background processes other than itself.
+CleanerShot is a menu-bar-only app (`LSUIElement`). It has no main window, no Dock icon and no background processes other than itself.
 
 ```
 CShot/
@@ -46,7 +46,7 @@ hotkey / menu ─▶ AppModel ─▶ SelectionOverlay.pick() ─▶ Capture.area
 
 1. **Trigger.** A Carbon hotkey or menu item calls an `AppModel` action. Carbon hotkeys need no Accessibility permission and work inside the sandbox.
 2. **Select.** `SelectionOverlay` puts a borderless window on every display. In area mode it tracks a drag; in window mode it hit-tests on-screen windows front to back (z-order from `CGWindowListCopyWindowInfo`, matched to `SCWindow`s by ID). It returns an area in Cocoa global coordinates plus its screen, or an `SCWindow`. Then it re-activates the app that was frontmost.
-3. **Capture.** `Capture` builds an `SCContentFilter` for the display that **excludes CShot's own app**, so the overlay, drawer and menu never show up in a capture, with no timing tricks needed. `sourceRect` selects the area at native pixel scale in Display P3. Window captures use `desktopIndependentWindow` to include the shadow on a transparent background.
+3. **Capture.** `Capture` builds an `SCContentFilter` for the display that **excludes CleanerShot's own app**, so the overlay, drawer and menu never show up in a capture, with no timing tricks needed. `sourceRect` selects the area at native pixel scale in Display P3. Window captures use `desktopIndependentWindow` to include the shadow on a transparent background.
 4. **Save.** PNGs are encoded off the main thread with ImageIO and tagged with Retina DPI (144 on 2× screens) so they open at their true point size. The file is copied to the pasteboard as both a file URL and PNG data.
 5. **Record.** `Recorder` runs an `SCStream` with an `SCRecordingOutput` that writes HEVC `.mov` directly. There's no manual AVAssetWriter pipeline. Dimensions are rounded to even pixels for HEVC. The file is handed to the drawer when `recordingOutputDidFinishRecording` fires.
 6. **Drawer.** `DrawerStore` is an `@Observable` list persisted to `drawer.json`. Files that have since been deleted are dropped on launch. `DrawerPanel` is a non-activating floating `NSPanel`, so it never steals focus. Thumbnails are downsampled with ImageIO / `AVAssetImageGenerator` off the main thread.
@@ -61,7 +61,7 @@ The selected area is captured about every 150 ms. Each frame is reduced to a nar
 
 ## Recording overlays
 
-`Capture.filter` excludes all of CShot's windows **except** those passed in `including`. The webcam bubble and click-ring window are on that list, so they're recorded while the menu, drawer and recording frame are not.
+`Capture.filter` excludes all of CleanerShot's windows **except** those passed in `including`. The webcam bubble and click-ring window are on that list, so they're recorded while the menu, drawer and recording frame are not.
 
 ## Coordinate spaces
 

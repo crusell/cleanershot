@@ -19,14 +19,14 @@ struct CShotApp: App {
             }
         }
 
-        Window("About CShot", id: "about") {
+        Window("About CleanerShot", id: "about") {
             AboutView()
         }
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
         .defaultLaunchBehavior(.suppressed)
 
-        Window("CShot Settings", id: "settings") {
+        Window("CleanerShot Settings", id: "settings") {
             SettingsView(model: model)
         }
         .windowResizability(.contentSize)
@@ -56,7 +56,7 @@ private struct MenuContent: View {
         Toggle("Show Webcam", isOn: $settings.showWebcam).disabled(model.recorder.isRecording)
         Divider()
         item(.drawer)
-        Button("Open CShot Folder", systemImage: "folder") { model.openFolder() }
+        Button("Open CleanerShot Folder", systemImage: "folder") { model.openFolder() }
         Button("Settings…", systemImage: "gearshape") {
             openWindow(id: "settings")
             NSApp.activate()
@@ -64,12 +64,12 @@ private struct MenuContent: View {
         .keyboardShortcut(",")
         Button("Welcome Guide…", systemImage: "sparkles") { model.showGuide() }
         Button("Check for Updates…", systemImage: "arrow.down.circle") { model.updater.check() }
-        Button("About CShot", systemImage: "info.circle") {
+        Button("About CleanerShot", systemImage: "info.circle") {
             openWindow(id: "about")
             NSApp.activate()
         }
         Divider()
-        Button("Quit CShot") { NSApp.terminate(nil) }.keyboardShortcut("q")
+        Button("Quit CleanerShot") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
 
     @ViewBuilder
