@@ -30,7 +30,12 @@ final class AppModel {
         VideoEditors.shared.onExported = { [weak self] url, isVideo in self?.added(url, isVideo: isVideo) }
         settings.onShortcutsChanged = { [weak self] in self?.registerHotKeys() }
         registerHotKeys()
+        DispatchQueue.main.async { [self] in
+            if OnboardingWindow.shared.shouldShowAtLaunch { OnboardingWindow.shared.show(model: self) }
+        }
     }
+
+    func showGuide() { OnboardingWindow.shared.show(model: self) }
 
     private func registerHotKeys() {
         HotKeys.shared.set(settings.shortcuts.map { action, shortcut in

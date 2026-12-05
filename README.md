@@ -73,7 +73,7 @@ While selecting: <kbd>Space</kbd> toggles area / window, <kbd>Esc</kbd> cancels.
 
 There's no signed release yet; build it from source (below). Notarized Developer ID builds will be published under [Releases](https://github.com/crusell/cshot/releases).
 
-On first capture macOS asks for **Screen & System Audio Recording** permission. Allow CShot in *System Settings › Privacy & Security*, then capture again. The microphone and camera are only requested when you turn on *Record Microphone* or *Show Webcam*.
+On first launch a **welcome guide** walks you through permissions with live status. Click *Grant Access* for **Screen & System Audio Recording**, turn CShot on in System Settings, then click *Relaunch CShot*. The guide reopens at launch until that permission is on, and is always available from the menu (*Welcome Guide…*). The microphone and camera are only requested when you turn on *Record Microphone* or *Show Webcam*.
 
 ## Build from source
 

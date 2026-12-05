@@ -59,6 +59,7 @@ private struct MenuContent: View {
             NSApp.activate()
         }
         .keyboardShortcut(",")
+        Button("Welcome Guide…", systemImage: "sparkles") { model.showGuide() }
         Divider()
         Button("Quit CShot") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
