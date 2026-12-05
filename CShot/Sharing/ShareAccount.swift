@@ -9,7 +9,9 @@ final class ShareAccount {
     private(set) var endpoint: URL?
     /// False when the address is known but this Mac can't read the upload secret (e.g. a build signed by another
     /// team, or a restored Mac): sharing then needs a reconnect, not a full new setup.
-    private(set) var hasSecret = false
+    var hasSecret: Bool { token != nil }
+    /// The upload token, cached from the Keychain.
+    private var token: String?
     var isConfigured: Bool { endpoint != nil && hasSecret }
     var needsReconnect: Bool { endpoint != nil && !hasSecret }
 
@@ -17,14 +19,14 @@ final class ShareAccount {
 
     private init() {
         endpoint = UserDefaults.standard.url(forKey: Self.endpointKey)
-        hasSecret = Keychain.read() != nil
+        token = Keychain.read()
     }
 
     func connect(endpoint: URL, token: String) throws {
         try Keychain.write(token)
         UserDefaults.standard.set(endpoint, forKey: Self.endpointKey)
         self.endpoint = endpoint
-        hasSecret = true
+        self.token = token
     }
 
     // MARK: Setup code (connect more Macs to the same Worker)
@@ -34,7 +36,7 @@ final class ShareAccount {
 
     /// One string with the Worker address and upload secret, to paste into CShot on another Mac.
     var setupCode: String? {
-        guard let endpoint, let token = Keychain.read(),
+        guard let endpoint, let token,
               let json = try? JSONEncoder().encode(CodePayload(e: endpoint, t: token)) else { return nil }
         return Self.codePrefix + json.base64EncodedString()
     }
@@ -56,12 +58,12 @@ final class ShareAccount {
         Keychain.delete()
         UserDefaults.standard.removeObject(forKey: Self.endpointKey)
         endpoint = nil
-        hasSecret = false
+        token = nil
     }
 
     /// Uploads a capture and returns its link. `expiresInDays` 0 means never.
     func upload(_ file: URL, expiresInDays days: Int) async throws -> URL {
-        guard let endpoint, let token = Keychain.read() else { throw ShareError.notConfigured }
+        guard let endpoint, let token else { throw ShareError.notConfigured }
         var comps = URLComponents(url: endpoint.appending(path: "api/upload"), resolvingAgainstBaseURL: false)!
         let expires = days > 0 ? Int(Date.now.timeIntervalSince1970) + days * 86_400 : 0
         comps.queryItems = [URLQueryItem(name: "name", value: file.lastPathComponent),
@@ -78,7 +80,7 @@ final class ShareAccount {
     }
 
     func delete(_ link: URL) async throws {
-        guard let endpoint, let token = Keychain.read() else { throw ShareError.notConfigured }
+        guard let endpoint, let token else { throw ShareError.notConfigured }
         var request = URLRequest(url: endpoint.appending(path: "api/\(link.lastPathComponent)"))
         request.httpMethod = "DELETE"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -97,7 +99,7 @@ final class ShareAccount {
     }
 
     func isReachable() async -> Bool {
-        guard let endpoint, let token = Keychain.read() else { return false }
+        guard let endpoint, let token else { return false }
         return await Self.ping(endpoint, token: token)
     }
 

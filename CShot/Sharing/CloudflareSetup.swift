@@ -33,7 +33,6 @@ struct CloudflareAPI {
     func accounts() async throws -> [Account] { try await call("GET", "accounts?per_page=50") }
     func zones() async throws -> [Zone] { try await call("GET", "zones?per_page=50&status=active") }
 
-    /// Creates the bucket, or reuses it if it already exists.
     func bucketExists(_ name: String, account: String) async throws -> Bool {
         struct List: Decodable { struct Bucket: Decodable { let name: String }; let buckets: [Bucket] }
         let list: List = try await call("GET", "accounts/\(account)/r2/buckets?name_contains=\(name)&per_page=1000")
@@ -71,13 +70,21 @@ struct CloudflareAPI {
         while true {
             let objects: [Object] = try await call("GET", "accounts/\(account)/r2/buckets/\(name)/objects?per_page=1000")
             if objects.isEmpty { break }
-            for o in objects {
-                let key = o.key.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? o.key
-                let _: Ignored = try await call("DELETE", "accounts/\(account)/r2/buckets/\(name)/objects/\(key)")
+            // The API deletes one object per call: run a few at a time.
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for (i, o) in objects.enumerated() {
+                    if i >= 8 { try await group.next() }
+                    let path = "accounts/\(account)/r2/buckets/\(name)/objects/"
+                        + (o.key.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? o.key)
+                    group.addTask { [self] in try await delete(path) }
+                }
+                try await group.waitForAll()
             }
         }
         let _: Ignored = try await call("DELETE", "accounts/\(account)/r2/buckets/\(name)")
     }
+
+    private func delete(_ path: String) async throws { let _: Ignored = try await call("DELETE", path) }
 
     func deployWorker(_ name: String, account: String, script: Data, bucket: String, uploadToken: String) async throws {
         let metadata: [String: Any] = [
@@ -168,9 +175,10 @@ final class SharingSetup {
 
     static let workerName = "cshot-share"
     static let bucketName = "cshot-share"
-    static let removeSteps = ["Detach domain", "Delete share Worker", "Delete shared files and bucket"]
-    static let steps = ["Create R2 bucket", "Deploy share Worker", "Schedule cleanup of expired links",
-                        "Connect address", "Wait for the address to go live"]
+    struct Step { let title: String; var state = StepState.pending }
+    private static let deploySteps = ["Create R2 bucket", "Deploy share Worker", "Schedule cleanup of expired links",
+                                      "Connect address", "Wait for the address to go live"]
+    private static let removeSteps = ["Detach domain", "Delete share Worker", "Delete shared files and bucket"]
     /// How long the last step waits for DNS + certificate before finishing anyway.
     static let liveTimeout = 120
 
@@ -197,13 +205,16 @@ final class SharingSetup {
     /// nil = workers.dev
     var zone: CloudflareAPI.Zone?
     var subdomain = "share"
-    var stepStates = Array(repeating: StepState.pending, count: steps.count)
+    /// Progress of the deploy or removal that's running (or last ran).
+    private(set) var steps: [Step] = []
+    /// The last run was a removal, so Try Again removes rather than deploys.
+    private(set) var lastRunRemoved = false
+    @ObservationIgnored private var current = 0
     /// Seconds left while waiting for the new address to answer; nil when not waiting.
     var waitLeft: Int?
     var code = ""
     /// Collapsed to a small bar so other windows are reachable; the window follows this.
     var compact = false
-    var removeStates = Array(repeating: StepState.pending, count: removeSteps.count)
 
     var zonesForAccount: [CloudflareAPI.Zone] { zones.filter { $0.account.id == account?.id } }
 
@@ -217,8 +228,10 @@ final class SharingSetup {
         hostname.map { "https://\($0)" } ?? "https://\(Self.workerName).<your-name>.workers.dev"
     }
 
+    private var api: CloudflareAPI { CloudflareAPI(token: token.trimmingCharacters(in: .whitespacesAndNewlines)) }
+
     func connect() async {
-        let api = CloudflareAPI(token: token.trimmingCharacters(in: .whitespacesAndNewlines))
+        let api = api
         busy = true
         error = nil
         defer { busy = false }
@@ -237,7 +250,7 @@ final class SharingSetup {
     }
 
     /// Connects this Mac to a Worker another Mac already set up.
-    func connect(code: String) async {
+    func connectWithCode() async {
         busy = true
         error = nil
         defer { busy = false }
@@ -253,27 +266,14 @@ final class SharingSetup {
     /// secret, which disconnects those Macs until they get the new setup code.
     func deploy(replacing: Bool = false) async {
         guard let account else { return }
-        let api = CloudflareAPI(token: token.trimmingCharacters(in: .whitespacesAndNewlines))
+        let api = api
         if !replacing, (try? await api.workerExists(Self.workerName, account: account.id)) == true {
             phase = .replaceExisting
             return
         }
         let uploadToken = Self.randomToken()
-        stepStates = stepStates.map { _ in .pending }
+        begin(Self.deploySteps, removing: false)
         phase = .deploying
-        var step = 0
-        func run<T>(_ work: () async throws -> T) async throws -> T {
-            stepStates[step] = .running
-            do {
-                let value = try await work()
-                stepStates[step] = .done
-                step += 1
-                return value
-            } catch {
-                stepStates[step] = .failed
-                throw error
-            }
-        }
         do {
             guard let script = Bundle.main.url(forResource: "worker", withExtension: "js").flatMap({ try? Data(contentsOf: $0) })
             else { throw CloudflareAPI.Failure(codes: [], message: "The Worker script is missing from the app.") }
@@ -289,7 +289,7 @@ final class SharingSetup {
                 return try await api.enableWorkersDev(Self.workerName, account: account.id)
             }
             // New hostnames need DNS and a certificate: try every 5 s, with a visible countdown.
-            stepStates[step] = .running
+            steps[current].state = .running
             var live = false
             for elapsed in 0..<Self.liveTimeout where !live {
                 waitLeft = Self.liveTimeout - elapsed
@@ -297,7 +297,7 @@ final class SharingSetup {
                 if !live { try? await Task.sleep(for: .seconds(1)) }
             }
             waitLeft = nil
-            stepStates[step] = live ? .done : .stillWaiting   // not an error: DNS is still spreading
+            steps[current].state = live ? .done : .stillWaiting   // not an error: DNS is still spreading
             try ShareAccount.shared.connect(endpoint: endpoint, token: uploadToken)
             token = ""   // the Cloudflare token isn't needed any more
             phase = .done(endpoint)
@@ -309,27 +309,38 @@ final class SharingSetup {
     /// Removes everything CShot created in the account: domain, Worker, files and bucket. Links stop working.
     func removeEverything() async {
         guard let account else { return }
-        let api = CloudflareAPI(token: token.trimmingCharacters(in: .whitespacesAndNewlines))
-        removeStates = removeStates.map { _ in .pending }
+        let api = api
+        begin(Self.removeSteps, removing: true)
         phase = .removing
-        let work: [() async throws -> Void] = [
-            { try await api.detachDomains(worker: Self.workerName, account: account.id) },
-            { try await api.deleteWorker(Self.workerName, account: account.id) },
-            { try await api.deleteBucket(Self.bucketName, account: account.id) },
-        ]
-        for (i, step) in work.enumerated() {
-            removeStates[i] = .running
-            do {
-                try await step()
-                removeStates[i] = .done
-            } catch {
-                removeStates[i] = .failed
-                phase = .failed("Couldn't finish removing: \(error.localizedDescription)")
-                return
-            }
+        do {
+            try await run { try await api.detachDomains(worker: Self.workerName, account: account.id) }
+            try await run { try await api.deleteWorker(Self.workerName, account: account.id) }
+            try await run { try await api.deleteBucket(Self.bucketName, account: account.id) }
+            ShareAccount.shared.disconnect()
+            phase = .removed
+        } catch {
+            phase = .failed("Couldn't finish removing: \(error.localizedDescription)")
         }
-        ShareAccount.shared.disconnect()
-        phase = .removed
+    }
+
+    private func begin(_ titles: [String], removing: Bool) {
+        steps = titles.map { Step(title: $0) }
+        current = 0
+        lastRunRemoved = removing
+    }
+
+    /// Runs the current step, marking it running, then done (moving on) or failed.
+    private func run<T>(_ work: () async throws -> T) async throws -> T {
+        steps[current].state = .running
+        do {
+            let value = try await work()
+            steps[current].state = .done
+            current += 1
+            return value
+        } catch {
+            steps[current].state = .failed
+            throw error
+        }
     }
 
     private static func randomToken() -> String {

@@ -8,6 +8,12 @@ nonisolated struct DrawerItem: Codable, Identifiable, Hashable, Sendable {
     var date = Date.now
     /// Public link once shared through the user's Cloudflare Worker.
     var link: URL?
+
+    /// What opening the item does: videos trim, PNGs annotate, anything else (GIF) opens in its default app.
+    enum OpenKind { case trim, annotate, external }
+    var openKind: OpenKind {
+        isVideo ? .trim : url.pathExtension.lowercased() == "png" ? .annotate : .external
+    }
 }
 
 /// What a drawer card can ask the app to do.

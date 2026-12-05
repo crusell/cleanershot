@@ -81,21 +81,11 @@ final class OnboardingWindow: NSObject, NSWindowDelegate {
         NSApp.activate()
         permissions.refresh()
         permissions.startPolling()
-        if let window { window.makeKeyAndOrderFront(nil); return window.orderFrontRegardless() }
+        if let window { return window.present() }
         let view = OnboardingView(permissions: permissions, model: model) { [weak self] in self?.window?.close() }
-        let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 500, height: 560),
-                         styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
-        w.titlebarAppearsTransparent = true
-        w.titleVisibility = .hidden
-        w.isMovableByWindowBackground = true
-        w.isReleasedWhenClosed = false
-        w.delegate = self
-        let host = NSHostingView(rootView: view)
-        host.sizingOptions = [.preferredContentSize]   // window follows the guide's height
-        w.contentView = host
-        w.center()
-        w.makeKeyAndOrderFront(nil)
-        w.orderFrontRegardless()   // at login the app may not be active yet; show the guide anyway
+        let w = NSWindow.guide(view, size: CGSize(width: 500, height: 560), delegate: self)
+        (w.contentView as? NSHostingView<OnboardingView>)?.sizingOptions = [.preferredContentSize]   // follows the guide's height
+        w.present()
         window = w
     }
 
@@ -112,8 +102,6 @@ private struct OnboardingView: View {
     let close: () -> Void
     @Bindable private var settings = Settings.shared
 
-    /// Fits the screen: on short (low-res) displays the guide scrolls instead of running off the bottom.
-    private var maxHeight: CGFloat { (NSScreen.main?.visibleFrame.height ?? 800) - 60 }
 
     var body: some View {
         ViewThatFits(in: .vertical) {
@@ -121,7 +109,7 @@ private struct OnboardingView: View {
             ScrollView { content }.scrollIndicators(.automatic)
         }
         .frame(width: 500)
-        .frame(maxHeight: maxHeight)
+        .frame(maxHeight: NSWindow.guideMaxHeight)
     }
 
     private var content: some View {
@@ -193,10 +181,7 @@ private struct OnboardingView: View {
                             HStack {
                                 Text(a.title)
                                 Spacer()
-                                Text(settings.shortcuts[a]?.display ?? "—")
-                                    .font(.system(.callout, design: .rounded).weight(.medium))
-                                    .padding(.horizontal, 7).padding(.vertical, 2)
-                                    .background(.quaternary, in: .rect(cornerRadius: 5))
+                                KeyCap(settings.shortcuts[a]?.display ?? "—")
                             }
                         }
                     }

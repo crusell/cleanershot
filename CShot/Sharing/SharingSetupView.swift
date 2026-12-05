@@ -5,32 +5,29 @@ import SwiftUI
 final class SharingSetupWindow: NSObject, NSWindowDelegate {
     static let shared = SharingSetupWindow()
     private var window: NSWindow?
+    private var follow: Task<Void, Never>?
 
     func show() {
         NSApp.activate()
-        if let window { window.makeKeyAndOrderFront(nil); return window.orderFrontRegardless() }
+        if let window { return window.present() }
         let setup = SharingSetup()
         let view = SharingSetupView(setup: setup) { [weak self] in self?.window?.close() }
-        let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: SharingSetupView.width, height: SharingSetupView.fullHeight),
-                         styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
-        w.titlebarAppearsTransparent = true
-        w.titleVisibility = .hidden
-        w.isMovableByWindowBackground = true
-        w.isReleasedWhenClosed = false
-        w.delegate = self
+        let w = NSWindow.guide(view, size: CGSize(width: SharingSetupView.width, height: SharingSetupView.fullHeight), delegate: self)
         w.level = .floating   // stays above other windows while you hop to the browser and back
         w.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        w.contentView = NSHostingView(rootView: view)
-        w.center()
-        Task { @MainActor [weak w] in
+        follow = Task { [weak setup, weak w] in
+            guard let setup else { return }
             for await compact in Observations({ setup.compact }) { w.map { Self.resize($0, compact: compact) } }
         }
-        w.makeKeyAndOrderFront(nil)
-        w.orderFrontRegardless()
+        w.present()
         window = w
     }
 
-    func windowWillClose(_ notification: Notification) { window = nil }
+    func windowWillClose(_ notification: Notification) {
+        follow?.cancel()
+        follow = nil
+        window = nil
+    }
 
     /// Shrinks to a slim bar (or back), keeping the top edge where it is.
     private static func resize(_ w: NSWindow, compact: Bool) {
@@ -44,7 +41,7 @@ final class SharingSetupWindow: NSObject, NSWindowDelegate {
 struct SharingSetupView: View {
     static let width: CGFloat = 500
     /// 520 pt, or less on short screens (the steps then scroll).
-    static var fullHeight: CGFloat { min(520, (NSScreen.main?.visibleFrame.height ?? 800) - 60) }
+    static var fullHeight: CGFloat { min(520, NSWindow.guideMaxHeight) }
     static let compactHeight: CGFloat = 64
     @Bindable var setup: SharingSetup
     let close: () -> Void
@@ -93,9 +90,11 @@ struct SharingSetupView: View {
                     case .token: accountStep; tokenStep; codeStep
                     case .choose: addressStep
                     case .replaceExisting: replaceStep
-                    case .removing: removeProgress
                     case .removed: removedCard
-                    case .deploying, .failed: progress
+                    case .removing, .failed where setup.lastRunRemoved:
+                        progress(number: nil, title: "Removing from Cloudflare", detail: "Deleting what CShot created in your account.")
+                    case .deploying, .failed:
+                        progress(number: 4, title: "Setting up", detail: "Usually under a minute. A new domain can take a couple of minutes to go live.")
                     case .done(let url): done(url)
                     }
                 }
@@ -164,8 +163,8 @@ struct SharingSetupView: View {
             HStack {
                 SecureField("Paste setup code", text: $setup.code)
                     .textFieldStyle(.roundedBorder)
-                    .onSubmit { Task { await setup.connect(code: setup.code) } }
-                Button("Connect") { Task { await setup.connect(code: setup.code) } }
+                    .onSubmit { Task { await setup.connectWithCode() } }
+                Button("Connect") { Task { await setup.connectWithCode() } }
                     .buttonStyle(.glass)
                     .disabled(setup.code.trimmingCharacters(in: .whitespaces).isEmpty || setup.busy)
             }
@@ -179,18 +178,6 @@ struct SharingSetupView: View {
         } extra: {
             Button("Remove Everything from Cloudflare…", role: .destructive) { confirmRemove() }
                 .buttonStyle(.borderless).font(.callout)
-        }
-    }
-
-    private var removeProgress: some View {
-        Card(number: nil, title: "Removing from Cloudflare", detail: "Deleting what CShot created in your account.") {
-            EmptyView()
-        } extra: {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(SharingSetup.removeSteps.indices, id: \.self) { i in
-                    HStack(spacing: 10) { StepIcon(state: setup.removeStates[i]); Text(SharingSetup.removeSteps[i]) }
-                }
-            }
         }
     }
 
@@ -242,15 +229,15 @@ struct SharingSetupView: View {
         }
     }
 
-    private var progress: some View {
-        Card(number: 4, title: "Setting up", detail: "Usually under a minute. A new domain can take a couple of minutes to go live.") {
+    private func progress(number: Int?, title: String, detail: String) -> some View {
+        Card(number: number, title: title, detail: detail) {
             EmptyView()
         } extra: {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(SharingSetup.steps.indices, id: \.self) { i in
+                ForEach(setup.steps.indices, id: \.self) { i in
                     HStack(spacing: 10) {
-                        StepIcon(state: setup.stepStates[i])
-                        Text(SharingSetup.steps[i])
+                        StepIcon(state: setup.steps[i].state)
+                        Text(setup.steps[i].title)
                     }
                 }
                 if let left = setup.waitLeft { waiting(left) }
@@ -298,13 +285,12 @@ struct SharingSetupView: View {
                 Button("Set Up Sharing") { Task { await setup.deploy() } }
                     .buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
             case .failed:
-                Button("Try Again") { Task { await setup.deploy(replacing: true) } }.buttonStyle(.glassProminent)
+                Button("Try Again") { Task { setup.lastRunRemoved ? await setup.removeEverything() : await setup.deploy(replacing: true) } }
+                    .buttonStyle(.glassProminent)
             case .replaceExisting:
                 Button("Reconnect This Mac") { Task { await setup.deploy(replacing: true) } }
                     .buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
-            case .removed:
-                Button("Done", action: close).buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
-            case .done:
+            case .done, .removed:
                 Button("Done", action: close).buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
             default:
                 Button("Cancel", action: close).buttonStyle(.glass).disabled(setup.phase == .deploying || setup.phase == .removing)

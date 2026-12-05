@@ -118,7 +118,7 @@ final class AppModel {
     private func save(_ image: CGImage, scale: CGFloat) async throws {
         let url = Library.newURL(ext: "png")
         let png = try await Library.writePNG(image, scale: scale, to: url)
-        if settings.autoCopy { Library.copyToPasteboard(url, png: png) }
+        if settings.autoCopy { Library.copyToPasteboard(url, data: png) }
         added(url)
         if settings.openEditorAfterCapture { EditorWindows.shared.open(url) }
     }
@@ -184,9 +184,11 @@ final class AppModel {
     }
 
     private func open(_ item: DrawerItem) {
-        if item.isVideo { VideoEditors.shared.open(item.url) }
-        else if item.url.pathExtension.lowercased() == "png" { EditorWindows.shared.open(item.url) }
-        else { NSWorkspace.shared.open(item.url) }
+        switch item.openKind {
+        case .trim: VideoEditors.shared.open(item.url)
+        case .annotate: EditorWindows.shared.open(item.url)
+        case .external: NSWorkspace.shared.open(item.url)
+        }
     }
 
     /// After saving in the editor: refresh the card, show the drawer and shrink the editor into it.

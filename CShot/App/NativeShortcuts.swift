@@ -8,10 +8,10 @@ import SwiftUI
 @Observable
 final class NativeShortcuts {
     /// What the native combinations do in CShot.
-    static let mapping: [(action: HotKeyAction, shortcut: Shortcut, replaces: String)] = [
-        (.captureFullscreen, Shortcut(keyCode: kVK_ANSI_3, modifiers: shiftKey | cmdKey, key: "3"), "Save picture of screen"),
-        (.captureArea, Shortcut(keyCode: kVK_ANSI_4, modifiers: shiftKey | cmdKey, key: "4"), "Save picture of selected area"),
-        (.record, Shortcut(keyCode: kVK_ANSI_5, modifiers: shiftKey | cmdKey, key: "5"), "Screenshot and recording options"),
+    static let mapping: [(action: HotKeyAction, shortcut: Shortcut)] = [
+        (.captureFullscreen, Shortcut(keyCode: kVK_ANSI_3, modifiers: shiftKey | cmdKey, key: "3")),
+        (.captureArea, Shortcut(keyCode: kVK_ANSI_4, modifiers: shiftKey | cmdKey, key: "4")),
+        (.record, Shortcut(keyCode: kVK_ANSI_5, modifiers: shiftKey | cmdKey, key: "5")),
     ]
 
     /// Symbolic hotkey IDs for the screenshot shortcuts: ⇧⌘3, ⌃⇧⌘3, ⇧⌘4, ⌃⇧⌘4, ⇧⌘5.
@@ -19,20 +19,11 @@ final class NativeShortcuts {
 
     /// True while macOS still owns any of its screenshot shortcuts.
     private(set) var systemOwnsThem = NativeShortcuts.readSystem()
-    @ObservationIgnored private var timer: Timer?
 
     var inUse: Bool {
         let s = Settings.shared.shortcuts
         return Self.mapping.allSatisfy { s[$0.action] == $0.shortcut }
     }
-
-    /// Re-reads System Settings every 2 s while a view shows this, so the UI updates as soon as the user unticks them.
-    func startWatching() {
-        guard timer == nil else { return }
-        timer = .onMain(every: 2) { [weak self] in self?.refresh() }
-    }
-
-    func stopWatching() { timer?.invalidate(); timer = nil }
 
     func refresh() {
         let owns = Self.readSystem()
@@ -40,25 +31,10 @@ final class NativeShortcuts {
     }
 
     /// Gives the native combinations to CShot, taking them away from any other CShot action.
-    func use() {
-        var all = Settings.shared.shortcuts
-        for (action, shortcut, _) in Self.mapping {
-            for (a, s) in all where s == shortcut && a != action { all[a] = nil }
-            all[action] = shortcut
-        }
-        Settings.shared.shortcuts = all
-    }
+    func use() { Settings.shared.assign(Self.mapping.map { ($0.action, $0.shortcut) }) }
 
     /// Back to CShot's own ⌥⇧⌘ shortcuts for the three actions.
-    func restore() {
-        var all = Settings.shared.shortcuts
-        for (action, _, _) in Self.mapping { all[action] = action.defaultShortcut }
-        Settings.shared.shortcuts = all
-    }
-
-    static func openKeyboardSettings() {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")!)
-    }
+    func restore() { Settings.shared.assign(Self.mapping.map { ($0.action, $0.action.defaultShortcut) }) }
 
     /// Reads `com.apple.symbolichotkeys` (read-only sandbox exception). A missing entry means the default: on.
     private static func readSystem() -> Bool {
@@ -93,9 +69,7 @@ struct NativeShortcutsCard: View {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
                 ForEach(NativeShortcuts.mapping, id: \.action) { m in
                     GridRow {
-                        Text(m.shortcut.display).font(.system(.callout, design: .rounded).weight(.medium))
-                            .padding(.horizontal, 7).padding(.vertical, 2)
-                            .background(.quaternary, in: .rect(cornerRadius: 5))
+                        KeyCap(m.shortcut.display)
                         Text(m.action.title).font(.callout)
                     }
                 }
@@ -104,8 +78,8 @@ struct NativeShortcutsCard: View {
             if !native.inUse && native.systemOwnsThem { turnOffSteps }
             actions
         }
-        .onAppear { native.refresh(); native.startWatching() }
-        .onDisappear { native.stopWatching() }
+        // The user unticks macOS's shortcuts in System Settings, then comes back: re-read on return.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in native.refresh() }
         .animation(.snappy, value: native.systemOwnsThem)
         .animation(.snappy, value: native.inUse)
     }
@@ -134,14 +108,26 @@ struct NativeShortcutsCard: View {
             Spacer()
             if native.inUse {
                 if native.systemOwnsThem {
-                    Button("Open Keyboard Settings") { NativeShortcuts.openKeyboardSettings() }.buttonStyle(.glass)
+                    Button("Open Keyboard Settings") { SystemSettings.open(.keyboard) }.buttonStyle(.glass)
                 }
                 Button("Use CShot's Own Shortcuts") { native.restore() }.buttonStyle(.glass)
             } else if native.systemOwnsThem {
-                Button("Open Keyboard Settings") { NativeShortcuts.openKeyboardSettings() }.buttonStyle(.glassProminent)
+                Button("Open Keyboard Settings") { SystemSettings.open(.keyboard) }.buttonStyle(.glassProminent)
             } else {
                 Button("Use ⇧⌘3, ⇧⌘4 and ⇧⌘5") { native.use() }.buttonStyle(.glassProminent)
             }
         }
+    }
+}
+
+/// A key combination drawn as a small key cap, e.g. ⇧⌘4.
+struct KeyCap: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).font(.system(.callout, design: .rounded).weight(.medium))
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(.quaternary, in: .rect(cornerRadius: 5))
     }
 }

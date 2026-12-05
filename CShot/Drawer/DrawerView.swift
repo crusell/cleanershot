@@ -105,9 +105,11 @@ private struct DrawerCard: View {
 
     /// The card's actions, shared by the hover toolbar, context menu and VoiceOver.
     private var cardActions: [CardAction] {
-        // Matches AppModel.open: videos trim, PNGs annotate, anything else (GIF) opens in its default app.
-        let (openTitle, openSymbol) = item.isVideo ? ("Trim & Export", "scissors")
-            : item.url.pathExtension.lowercased() == "png" ? ("Annotate", "pencil.tip") : ("Open", "arrow.up.forward.app")
+        let (openTitle, openSymbol) = switch item.openKind {
+        case .trim: ("Trim & Export", "scissors")
+        case .annotate: ("Annotate", "pencil.tip")
+        case .external: ("Open", "arrow.up.forward.app")
+        }
         var list = [
             CardAction(title: openTitle, symbol: openSymbol) { actions.open(item) },
             CardAction(title: "Copy", symbol: "doc.on.doc") { Task { await Library.copy(item.url, isVideo: item.isVideo) } },

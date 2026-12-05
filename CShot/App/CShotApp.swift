@@ -75,7 +75,7 @@ private struct MenuContent: View {
     @ViewBuilder
     private func item(_ action: HotKeyAction, title: String? = nil, symbol: String? = nil) -> some View {
         let b = Button(title ?? action.title, systemImage: symbol ?? action.symbol) { model.perform(action) }
-            .badge(action == .captureText ? Text("Beta") : nil)
+            .badge(action.isBeta ? Text("Beta") : nil)
         if let s = settings.shortcuts[action], let key = s.key.lowercased().first {
             b.keyboardShortcut(KeyEquivalent(key), modifiers: s.eventModifiers)
         } else {

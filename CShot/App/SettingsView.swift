@@ -134,13 +134,7 @@ struct SettingsView: View {
                         }
                         ShortcutRecorder(shortcut: Binding(
                             get: { settings.shortcuts[action] },
-                            set: { new in
-                                // A shortcut belongs to one action: take it away from any other that had it.
-                                var all = settings.shortcuts
-                                if let new { for (a, s) in all where s == new && a != action { all[a] = nil } }
-                                all[action] = new
-                                settings.shortcuts = all
-                            }))
+                            set: { settings.assign([(action, $0)]) }))
                     }
                 }
             } footer: {

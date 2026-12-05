@@ -67,12 +67,40 @@ extension Timer {
     }
 }
 
+extension NSWindow {
+    /// Titled, chrome-less guide window (welcome guide, sharing setup) hosting `view`.
+    static func guide(_ view: some View, size: CGSize, delegate: NSWindowDelegate) -> NSWindow {
+        let w = NSWindow(contentRect: CGRect(origin: .zero, size: size),
+                         styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        w.titlebarAppearsTransparent = true
+        w.titleVisibility = .hidden
+        w.isMovableByWindowBackground = true
+        w.isReleasedWhenClosed = false
+        w.delegate = delegate
+        w.contentView = NSHostingView(rootView: view)
+        w.center()
+        return w
+    }
+
+    /// Brings it forward even when the app isn't active yet (e.g. at login).
+    func present() {
+        makeKeyAndOrderFront(nil)
+        orderFrontRegardless()
+    }
+
+    /// Tallest a guide window may be on the main screen, so short (low-res) displays scroll instead of clipping.
+    static var guideMaxHeight: CGFloat { (NSScreen.main?.visibleFrame.height ?? 800) - 60 }
+}
+
 enum SystemSettings {
-    enum Pane: String { case screenRecording = "Privacy_ScreenCapture", microphone = "Privacy_Microphone", camera = "Privacy_Camera" }
+    enum Pane: String {
+        case screenRecording = "com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture"
+        case microphone = "com.apple.settings.PrivacySecurity.extension?Privacy_Microphone"
+        case camera = "com.apple.settings.PrivacySecurity.extension?Privacy_Camera"
+        case keyboard = "com.apple.Keyboard-Settings.extension"
+    }
 
     static func open(_ pane: Pane) {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(pane.rawValue)") {
-            NSWorkspace.shared.open(url)
-        }
+        if let url = URL(string: "x-apple.systempreferences:\(pane.rawValue)") { NSWorkspace.shared.open(url) }
     }
 }

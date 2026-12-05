@@ -61,6 +61,8 @@ enum HotKeyAction: String, CaseIterable, Codable, Identifiable {
         }
     }
 
+    var isBeta: Bool { self == .captureText }
+
     var symbol: String {
         switch self {
         case .captureArea: "rectangle.dashed"
@@ -122,6 +124,16 @@ final class Settings {
         }
     }
     @ObservationIgnored var onShortcutsChanged: (() -> Void)?
+
+    /// Gives `shortcut` to `action`, taking it away from any other action (a shortcut belongs to one action).
+    func assign(_ pairs: [(HotKeyAction, Shortcut?)]) {
+        var all = shortcuts
+        for (action, shortcut) in pairs {
+            if let shortcut { for (a, s) in all where s == shortcut && a != action { all[a] = nil } }
+            all[action] = shortcut
+        }
+        shortcuts = all
+    }
 
     var launchAtLogin = SMAppService.mainApp.status == .enabled {
         didSet {

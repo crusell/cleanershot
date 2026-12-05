@@ -42,8 +42,9 @@ final class ShareLiveStatus {
 
     private func check() async {
         guard let host = ShareAccount.shared.endpoint?.host() else { return }
-        if await ShareAccount.shared.isReachable() { state = .live }
-        else { state = await Self.publiclyResolves(host) ? .staleOnThisMac : .notPublished }
+        async let reachable = ShareAccount.shared.isReachable()
+        async let published = Self.publiclyResolves(host)
+        state = await reachable ? .live : await published ? .staleOnThisMac : .notPublished
     }
 
     /// Asks Cloudflare's public DNS-over-HTTPS resolver, bypassing this Mac's DNS cache.

@@ -154,12 +154,8 @@ enum Library {
         return (image, dpi > 0 ? dpi / 72 : 1)
     }
 
-    /// Puts a capture file on the clipboard, plus its PNG data for apps that paste images.
-    static func copyToPasteboard(_ url: URL, png: Data?) {
-        copyToPasteboard(url, data: png, type: .png)
-    }
-
-    private static func copyToPasteboard(_ url: URL, data: Data?, type: NSPasteboard.PasteboardType) {
+    /// Puts a capture file on the clipboard, plus its image data for apps that paste images.
+    static func copyToPasteboard(_ url: URL, data: Data?, type: NSPasteboard.PasteboardType = .png) {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.writeObjects([url as NSURL])
