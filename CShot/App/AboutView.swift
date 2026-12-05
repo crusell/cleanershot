@@ -9,8 +9,9 @@ struct AboutView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable().frame(width: 96, height: 96)
+            // The designed logo itself, not the system's (possibly re-framed) app icon.
+            Image("Logo")
+                .resizable().interpolation(.high).frame(width: 128, height: 128)
                 .accessibilityHidden(true)
             Text("CShot").font(.title.bold())
             Text(version).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
