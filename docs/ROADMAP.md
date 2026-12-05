@@ -19,9 +19,14 @@
 - [x] Settings: save folder, after-capture actions, customizable shortcuts
 - [x] CI on a self-hosted Mac runner
 
+## v0.3
+- [x] Developer ID signing + notarization, GitHub Releases, Sparkle auto-update
+- [x] App icon, About window
+
+## v0.4
+- [x] **Cloudflare sharing.** Your own Worker + R2 on your own domain, set up by a guide. Viewer page, expiry, delete.
+
 ## Next
-- [ ] **Cloudflare sharing.** Upload to R2 behind a Worker, copy a short link. Opt-in, with per-link expiry and delete.
-- [ ] Developer ID signing + notarization, GitHub Releases, auto-update
 - [ ] Pause/resume recording, keystroke overlay
 - [ ] Editor: blur style options, resize handles, spotlight tool
 - [ ] Horizontal scrolling capture; smarter handling of sticky headers

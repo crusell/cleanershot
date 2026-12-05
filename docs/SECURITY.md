@@ -4,7 +4,7 @@ CShot handles everything on your screen, so it's built to need as little trust a
 
 ## Guarantees
 
-- **Network only for updates.** The only network traffic is Sparkle checking `appcast.xml` on GitHub Releases and downloading updates (`network.client` entitlement). Captures are never uploaded. Updates are verified with an EdDSA signature and Apple's notarization before installing; automatic checks can be turned off in Settings.
+- **Network only for updates and sharing you start.** Sparkle checks `appcast.xml` on GitHub Releases and downloads updates (`network.client` entitlement). A capture is uploaded only when you click *Copy Link*, and only to the Worker in your own Cloudflare account. Updates are verified with an EdDSA signature and Apple's notarization before installing; automatic checks can be turned off in Settings.
 - **App Sandbox.** CShot can only touch its own container, `~/Pictures` (default save folder) and a folder you explicitly choose in Settings.
 - **Hardened Runtime.** No JIT, no unsigned code loading, no DYLD injection. Release builds don't carry `get-task-allow`, so other processes can't attach a debugger.
 - **No third-party code.** Only Apple frameworks: AppKit, SwiftUI, ScreenCaptureKit, AVFoundation/AVKit, Vision (on-device OCR), Core Image, ImageIO, Carbon (hotkeys), ServiceManagement (launch at login).
@@ -44,6 +44,11 @@ codesign -dv --verbose=2 /Applications/CShot.app && spctl -a -vv /Applications/C
 
 Please open a private security advisory on [GitHub](https://github.com/crusell/cshot/security/advisories/new) rather than a public issue.
 
-## Future: sharing
+## Sharing
 
-The planned Cloudflare sharing feature will be **opt-in** and will add the `network.client` entitlement. Uploads will only happen when you explicitly share a capture. This page will be updated when that ships.
+Sharing is **opt-in** and runs entirely in your own Cloudflare account (see [SHARING.md](SHARING.md)).
+
+- The Cloudflare API token you paste during setup is held in memory only and discarded after deployment.
+- CShot stores the Worker address in preferences and a random 256-bit upload secret in the Keychain (`ThisDeviceOnly`). The Worker compares it in constant time.
+- Links use random IDs and `noindex`. The viewer page sends a strict Content-Security-Policy, `nosniff` and `no-referrer`.
+- Uploads only happen when you click *Copy Link*; *Delete Shared Link* removes the file, and expired links are refused and then purged daily.

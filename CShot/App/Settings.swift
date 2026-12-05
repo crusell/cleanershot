@@ -112,6 +112,9 @@ final class Settings {
     var highlightClicks: Bool { didSet { d.set(highlightClicks, forKey: "highlightClicks") } }
     var showWebcam: Bool { didSet { d.set(showWebcam, forKey: "showWebcam") } }
 
+    /// Days until shared links expire; 0 = never.
+    var shareExpiryDays: Int { didSet { d.set(shareExpiryDays, forKey: "shareExpiryDays") } }
+
     var shortcuts: [HotKeyAction: Shortcut] {
         didSet {
             d.set(try? JSONEncoder().encode(shortcuts), forKey: "shortcuts")
@@ -142,6 +145,7 @@ final class Settings {
         recordCountdown = d.bool(forKey: "recordCountdown")
         highlightClicks = d.bool(forKey: "highlightClicks")
         showWebcam = d.bool(forKey: "showWebcam")
+        shareExpiryDays = d.integer(forKey: "shareExpiryDays")
         if let data = d.data(forKey: "shortcuts"), let s = try? JSONDecoder().decode([HotKeyAction: Shortcut].self, from: data) {
             shortcuts = s
         } else {

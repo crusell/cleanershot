@@ -4,8 +4,7 @@ import ImageIO
 
 struct DrawerView: View {
     let store: DrawerStore
-    let open: (DrawerItem) -> Void
-    let pin: (DrawerItem) -> Void
+    let actions: DrawerActions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -14,7 +13,7 @@ struct DrawerView: View {
                 ScrollView {
                     LazyVStack(spacing: 10) {
                         ForEach(store.items) {
-                            DrawerCard(item: $0, store: store, open: open, pin: pin).transition(cardTransition)
+                            DrawerCard(item: $0, store: store, actions: actions).transition(cardTransition)
                         }
                     }
                     .padding(.vertical, 2)
@@ -46,6 +45,8 @@ private struct CardAction: Identifiable {
     let title: String
     let symbol: String
     var destructive = false
+    /// Also shown as a button on the card (the toolbar fits five).
+    var inToolbar = true
     let run: () -> Void
     var id: String { title }
 }
@@ -53,8 +54,7 @@ private struct CardAction: Identifiable {
 private struct DrawerCard: View {
     let item: DrawerItem
     let store: DrawerStore
-    let open: (DrawerItem) -> Void
-    let pin: (DrawerItem) -> Void
+    let actions: DrawerActions
     @State private var thumbnail: NSImage?
     @State private var hovering = false
 
@@ -70,7 +70,7 @@ private struct DrawerCard: View {
                     .padding(6)
                     .allowsHitTesting(false)
             }
-            if hovering { actions.transition(.opacity) }
+            if hovering { toolbar.transition(.opacity) }
         }
         .frame(width: 200, height: 125)
         .clipShape(.rect(cornerRadius: 12))
@@ -84,6 +84,9 @@ private struct DrawerCard: View {
                 Button(a.title, role: a.destructive ? .destructive : nil, action: a.run)
             }
             Divider()
+            if item.link != nil {
+                Button("Delete Shared Link") { actions.unshare(item) }
+            }
             Button("Open With Default App") { NSWorkspace.shared.open(item.url) }
             Button("Remove from Drawer") { store.remove(item) }
         }
@@ -104,11 +107,12 @@ private struct DrawerCard: View {
         let (openTitle, openSymbol) = item.isVideo ? ("Trim & Export", "scissors")
             : item.url.pathExtension.lowercased() == "png" ? ("Annotate", "pencil.tip") : ("Open", "arrow.up.forward.app")
         var list = [
-            CardAction(title: openTitle, symbol: openSymbol) { open(item) },
+            CardAction(title: openTitle, symbol: openSymbol) { actions.open(item) },
             CardAction(title: "Copy", symbol: "doc.on.doc") { Task { await Library.copy(item.url, isVideo: item.isVideo) } },
+            CardAction(title: "Copy Link", symbol: "link") { actions.share(item) },
         ]
-        if !item.isVideo { list.append(CardAction(title: "Pin to Screen", symbol: "pin") { pin(item) }) }
-        list.append(CardAction(title: "Show in Finder", symbol: "folder") {
+        if !item.isVideo { list.append(CardAction(title: "Pin to Screen", symbol: "pin") { actions.pin(item) }) }
+        list.append(CardAction(title: "Show in Finder", symbol: "folder", inToolbar: item.isVideo) {
             NSWorkspace.shared.activateFileViewerSelecting([item.url])
         })
         list.append(CardAction(title: "Move to Trash", symbol: "trash", destructive: true) { store.trash(item) })
@@ -125,7 +129,7 @@ private struct DrawerCard: View {
         }
         .frame(width: 200, height: 125)
         .contentShape(.rect)
-        .onTapGesture(count: 2) { open(item) }
+        .onTapGesture(count: 2) { actions.open(item) }
         .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() } preview: {
             if let thumbnail {
                 Image(nsImage: thumbnail).resizable().scaledToFit().frame(width: 160).clipShape(.rect(cornerRadius: 8))
@@ -135,12 +139,12 @@ private struct DrawerCard: View {
 
     /// Bottom toolbar over a dark gradient, plus a remove button top-right.
     /// Only the buttons hit-test, so double-click and drag still reach the thumbnail between them.
-    private var actions: some View {
+    private var toolbar: some View {
         ZStack {
             LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
                 .allowsHitTesting(false)
             HStack(spacing: 6) {
-                ForEach(cardActions) { CardIconButton(symbol: $0.symbol, title: $0.title, action: $0.run) }
+                ForEach(cardActions.filter(\.inToolbar)) { CardIconButton(symbol: $0.symbol, title: $0.title, action: $0.run) }
             }
             .frame(maxHeight: .infinity, alignment: .bottom)
             .padding(.bottom, 7)

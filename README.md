@@ -13,7 +13,7 @@ Capture an area, a window or the whole screen, record video, and keep everything
 
 - **Native and fast.** Swift 6, SwiftUI + AppKit, ScreenCaptureKit. No Electron, no web views, no frameworks to download.
 - **Thin.** One menu-bar app, ~2,650 lines of Swift, under 2 MB on disk. Nothing runs in the background except a hotkey listener.
-- **Private by default.** Sandboxed, hardened runtime. The only network traffic is the signed update check. Captures stay on your Mac.
+- **Private by default.** Sandboxed, hardened runtime. Captures stay on your Mac unless you share one, and then they go only to your own Cloudflare account.
 - **Built for macOS 26.** Liquid Glass UI, the latest ScreenCaptureKit APIs, HEVC recording, Retina-correct PNGs.
 
 ## Features
@@ -46,10 +46,11 @@ Capture an area, a window or the whole screen, record video, and keep everything
 | **Background tool** | Put a screenshot on a gradient with padding, rounded corners and a shadow, ready to share. |
 | **Pin to screen** | Float a screenshot above all windows. Drag to move, resize from the edges, scroll to fade, double-click to close. |
 | **Drawer** | Every capture lands in a floating Liquid Glass drawer. Drag it into any app; annotate, pin, copy, reveal or trash it; double-click to edit. The drawer remembers your captures between launches. |
+| **Share links** | *Copy Link* uploads a capture to **your own Cloudflare account** and copies a link on **your own domain**, with a clean viewer page, optional expiry and delete. A guide sets up the Worker and R2 bucket for you. See [Sharing](docs/SHARING.md). |
 | **Clipboard** | Screenshots are copied automatically (optional). |
 
 ### Settings
-Save folder, after-capture behaviour (copy / show drawer / open editor), self-timer length, recording overlays and audio, **customizable global shortcuts**, and launch at login.
+Save folder, after-capture behaviour (copy / show drawer / open editor), self-timer length, recording overlays and audio, **customizable global shortcuts**, sharing (setup and link expiry), automatic updates, and launch at login.
 
 CShot's own UI (overlay, drawer, menu, toasts) is never captured. The webcam bubble and click rings are captured on purpose.
 
@@ -111,7 +112,8 @@ Removing a capture from the drawer keeps the file. *Move to Trash* moves it to t
 
 - [Architecture](docs/ARCHITECTURE.md): how the pieces fit together.
 - [Security & privacy](docs/SECURITY.md): sandbox, entitlements, permissions.
-- [Roadmap](docs/ROADMAP.md): what's next, including Cloudflare sharing.
+- [Sharing](docs/SHARING.md): share links via your own Cloudflare Worker and R2.
+- [Roadmap](docs/ROADMAP.md): what's next.
 - [CI](docs/CI.md): self-hosted runner setup and safety.
 
 ## License

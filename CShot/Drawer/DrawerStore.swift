@@ -6,6 +6,16 @@ nonisolated struct DrawerItem: Codable, Identifiable, Hashable, Sendable {
     let url: URL
     let isVideo: Bool
     var date = Date.now
+    /// Public link once shared through the user's Cloudflare Worker.
+    var link: URL?
+}
+
+/// What a drawer card can ask the app to do.
+struct DrawerActions {
+    let open: (DrawerItem) -> Void
+    let pin: (DrawerItem) -> Void
+    let share: (DrawerItem) -> Void
+    let unshare: (DrawerItem) -> Void
 }
 
 /// The list of recent captures shown in the drawer, persisted across launches.
@@ -34,6 +44,12 @@ final class DrawerStore {
         let isVideo = UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) ?? false
         items.removeAll { $0.url == url }
         items.insert(DrawerItem(url: url, isVideo: isVideo), at: 0)
+        save()
+    }
+
+    func setLink(_ link: URL?, for url: URL) {
+        guard let i = items.firstIndex(where: { $0.url == url }) else { return }
+        items[i].link = link
         save()
     }
 

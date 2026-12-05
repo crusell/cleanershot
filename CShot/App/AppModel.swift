@@ -8,8 +8,11 @@ final class AppModel {
     let store = DrawerStore()
     let recorder = Recorder()
     let updater = Updater()
-    @ObservationIgnored private lazy var drawer = DrawerPanel(store: store, open: { [weak self] in self?.open($0) },
-                                                              pin: { PinWindows.shared.pin($0.url) })
+    @ObservationIgnored private lazy var drawer = DrawerPanel(store: store, actions: DrawerActions(
+        open: { [weak self] in self?.open($0) },
+        pin: { PinWindows.shared.pin($0.url) },
+        share: { [weak self] item in Task { await self?.share(item) } },
+        unshare: { [weak self] item in Task { await self?.unshare(item) } }))
     @ObservationIgnored private var lastArea: (rect: CGRect, display: CGDirectDisplayID)?
     @ObservationIgnored private var isScrolling = false
     @ObservationIgnored private var isStartingRecording = false
@@ -150,6 +153,35 @@ final class AppModel {
     // MARK: Drawer & files
 
     func openFolder() { NSWorkspace.shared.open(Library.folder) }
+
+    // MARK: Sharing
+
+    /// Copies the capture's link, uploading it first if needed. Opens the setup guide when sharing isn't set up.
+    private func share(_ item: DrawerItem) async {
+        let account = ShareAccount.shared
+        guard account.isConfigured else { return SharingSetupWindow.shared.show() }
+        if let link = item.link { return copyLink(link) }
+        HUD.toast("Uploading…", symbol: "icloud.and.arrow.up")
+        do {
+            let link = try await account.upload(item.url, expiresInDays: settings.shareExpiryDays)
+            store.setLink(link, for: item.url)
+            copyLink(link)
+        } catch { show(error) }
+    }
+
+    private func unshare(_ item: DrawerItem) async {
+        guard let link = item.link else { return }
+        do {
+            try await ShareAccount.shared.delete(link)
+            store.setLink(nil, for: item.url)
+            HUD.toast("Shared link deleted", symbol: "link.badge.plus")
+        } catch { show(error) }
+    }
+
+    private func copyLink(_ link: URL) {
+        Library.copyText(link.absoluteString)
+        HUD.toast("Link copied", symbol: "link")
+    }
 
     private func open(_ item: DrawerItem) {
         if item.isVideo { VideoEditors.shared.open(item.url) }

@@ -10,6 +10,7 @@ struct SettingsView: View {
             Tab("General", systemImage: "gearshape") { general }
             Tab("Recording", systemImage: "record.circle") { recording }
             Tab("Shortcuts", systemImage: "keyboard") { shortcuts }
+            Tab("Sharing", systemImage: "link") { sharing }
         }
         .frame(width: 480, height: 400)
     }
@@ -63,6 +64,43 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .disabled(model.recorder.isRecording)
+    }
+
+    private var sharing: some View {
+        let account = ShareAccount.shared
+        return Form {
+            Section {
+                if let endpoint = account.endpoint {
+                    LabeledContent("Links open on") {
+                        Text(endpoint.host() ?? endpoint.absoluteString).textSelection(.enabled)
+                    }
+                    HStack {
+                        Button("Set Up Again…") { SharingSetupWindow.shared.show() }
+                        Spacer()
+                        Button("Disconnect", role: .destructive) { account.disconnect() }
+                    }
+                } else {
+                    LabeledContent("Not set up") {
+                        Button("Set Up Sharing…") { SharingSetupWindow.shared.show() }
+                    }
+                }
+            } footer: {
+                Text("Links are served by a Worker and R2 bucket in your own Cloudflare account, on your own domain.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Picker("New links expire", selection: $settings.shareExpiryDays) {
+                    Text("Never").tag(0)
+                    Text("After 1 day").tag(1)
+                    Text("After 7 days").tag(7)
+                    Text("After 30 days").tag(30)
+                }
+            } footer: {
+                Text("Expired links stop working right away and are deleted from your bucket within a day. Delete a link any time from the drawer card's menu.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
     }
 
     private var shortcuts: some View {

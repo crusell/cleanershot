@@ -7,10 +7,10 @@ final class DrawerPanel {
     private let store: DrawerStore
     private let panel: NSPanel
 
-    init(store: DrawerStore, open: @escaping (DrawerItem) -> Void, pin: @escaping (DrawerItem) -> Void) {
+    init(store: DrawerStore, actions: DrawerActions) {
         self.store = store
         panel = .overlay(.zero, level: .floating, clickThrough: false,
-                         content: FirstMouseHostingView(rootView: DrawerView(store: store, open: open, pin: pin)))
+                         content: FirstMouseHostingView(rootView: DrawerView(store: store, actions: actions)))
         Task { [weak self] in
             for await _ in Observations({ store.items.count }) { self?.refresh() }
         }
