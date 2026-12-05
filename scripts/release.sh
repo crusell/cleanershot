@@ -18,6 +18,18 @@ xcodebuild -scheme CShot -configuration Release -destination "generic/platform=m
   DEVELOPMENT_TEAM=$TEAM CODE_SIGN_IDENTITY="Developer ID Application" OTHER_CODE_SIGN_FLAGS=--timestamp build
 ditto build/Build/Products/Release/CShot.app $APP
 
+# Sparkle's helpers ship with Sparkle's signature; re-sign inside-out with ours (notarization requires it),
+# then re-sign the app with its entitlements.
+ID="Developer ID Application: Cristoffer Crusell ($TEAM)"
+sp=$APP/Contents/Frameworks/Sparkle.framework/Versions/B
+resign() { codesign -f -s "$ID" -o runtime --timestamp "$@"; }
+resign $sp/XPCServices/Installer.xpc
+resign --preserve-metadata=entitlements $sp/XPCServices/Downloader.xpc
+resign $sp/Autoupdate
+resign $sp/Updater.app
+resign $APP/Contents/Frameworks/Sparkle.framework
+resign --entitlements CShot/CShot.entitlements $APP
+
 codesign --verify --strict --deep $APP
 codesign -d --entitlements - $APP 2>/dev/null | grep -q get-task-allow && { echo "get-task-allow present"; exit 1; }
 version=$(defaults read "$PWD/$APP/Contents/Info.plist" CFBundleShortVersionString)
@@ -38,7 +50,7 @@ ditto $APP $stage/CShot.app
 ln -s /Applications $stage/Applications
 hdiutil create -quiet -volname CShot -srcfolder $stage -format UDZO "$OUT/CShot-$version.dmg"
 rm -rf $stage
-codesign --sign "Developer ID Application: Cristoffer Crusell ($TEAM)" --timestamp "$OUT/CShot-$version.dmg"
+codesign --sign "$ID" --timestamp "$OUT/CShot-$version.dmg"
 
 if [[ $notarize != --no-notarize ]]; then
   submit "$OUT/CShot-$version.dmg"
