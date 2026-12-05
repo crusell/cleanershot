@@ -178,8 +178,10 @@ enum Library {
         NSPasteboard.general.setData(data, forType: .png)
     }
 
-    static func copyText(_ text: String) {
+    /// `secret`: marks it concealed, so clipboard managers don't keep it in their history.
+    static func copyText(_ text: String, secret: Bool = false) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+        if secret { NSPasteboard.general.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")) }
     }
 }

@@ -87,7 +87,7 @@ struct SettingsView: View {
                     LabeledContent("Other Macs") {
                         Button("Copy Setup Code") {
                             if let code = account.setupCode {
-                                Library.copyText(code)
+                                Library.copyText(code, secret: true)
                                 HUD.toast("Setup code copied", symbol: "key")
                             }
                         }

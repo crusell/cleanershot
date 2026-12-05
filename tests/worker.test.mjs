@@ -32,6 +32,10 @@ assert.ok(html.includes(`og:image" content="https://share.example.com/${id}/raw`
 r = await req(`/${id}/raw`); assert.equal(r.status, 200); assert.equal(r.headers.get("Content-Type"), "image/png"); assert.equal(await r.text(), "PNGDATA");
 r = await req(`/${id}/raw`, { headers: { Range: "bytes=-3" } });
 assert.equal(r.status, 206); assert.equal(r.headers.get("Content-Range"), "bytes 4-6/7"); assert.equal(await r.text(), "ATA");
+assert.match(r.headers.get("Content-Security-Policy"), /sandbox/);
+r = await req(`/api/upload?name=x.svg&expires=0`, { method: "PUT", headers: { ...auth, "Content-Type": "image/svg+xml" }, body: "<svg/>" });
+const svg = (await r.json()).id;
+assert.match((await req(`/${svg}/raw`)).headers.get("Content-Disposition"), /^attachment/);
 r = await req(`/${id}/raw?download=1`); assert.match(r.headers.get("Content-Disposition"), /^attachment/);
 r = await req(`/api/upload?name=<x>".mov&expires=1`, { method: "PUT", headers: { ...auth, "Content-Type": "video/quicktime" }, body: "V" });
 const old = (await r.json()).id;

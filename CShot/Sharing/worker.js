@@ -87,8 +87,13 @@ function raw(object, request, url) {
   headers.set("Accept-Ranges", "bytes");
   headers.set("Cache-Control", "private, max-age=60");   // deleted or expired links stop working quickly
   headers.set("X-Content-Type-Options", "nosniff");
+  // Never run anything from the bucket: no scripts, and only images and videos (not SVG) open in the browser.
+  headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
+  headers.set("Referrer-Policy", "no-referrer");
+  const type = object.httpMetadata?.contentType ?? "";
+  const inline = /^(image|video)\//.test(type) && !type.startsWith("image/svg") && !url.searchParams.has("download");
   const name = (object.customMetadata?.name ?? "capture").replace(/["\\\r\n]/g, "");
-  headers.set("Content-Disposition", `${url.searchParams.has("download") ? "attachment" : "inline"}; filename="${name}"`);
+  headers.set("Content-Disposition", `${inline ? "inline" : "attachment"}; filename="${name}"`);
   if (!("body" in object) || !object.body) return new Response(null, { status: 304, headers });
   let status = 200;
   if (object.range && request.headers.has("Range")) {
@@ -132,7 +137,7 @@ function page(title, body, status, head = "") {
     status,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'",
+      "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
     },

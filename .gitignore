@@ -3,4 +3,12 @@ build/
 CShot.xcodeproj/
 .DS_Store
 xcuserdata/
-.claude/launch.json
+# Local tool settings
+.claude/
+# Never commit keys or credentials (e.g. the Sparkle private-key backup)
+*.key
+*.p12
+*.p8
+*.pem
+.env*
+.cctop-ignore
