@@ -16,7 +16,7 @@ final class DrawerPanel {
         panel.hidesOnDeactivate = false
         panel.isMovableByWindowBackground = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentView = NSHostingView(rootView: DrawerView(store: store))
+        panel.contentView = FirstMouseHostingView(rootView: DrawerView(store: store))
     }
 
     var isVisible: Bool { panel.isVisible }
@@ -51,4 +51,9 @@ final class DrawerPanel {
         let vf = visibleFrame
         panel.setFrame(NSRect(x: vf.minX + 12, y: vf.minY + 12, width: 232, height: targetHeight()), display: true)
     }
+}
+
+/// The panel never becomes key, so every click is a "first mouse" click; deliver it instead of dropping it.
+private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

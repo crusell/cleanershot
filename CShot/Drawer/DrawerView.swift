@@ -48,18 +48,17 @@ private struct DrawerCard: View {
 
     var body: some View {
         ZStack {
-            if let thumbnail {
-                Image(nsImage: thumbnail).resizable().aspectRatio(contentMode: .fill)
-            } else {
-                Rectangle().fill(.quaternary)
-            }
+            // Drag + double-click live on the thumbnail layer only. The action buttons are siblings
+            // above it, not descendants: `.onDrag` on an ancestor swallows their mouse-downs on macOS.
+            thumbnailLayer
             if item.isVideo {
-                Image(systemName: "video.fill").font(.caption2).padding(5)
-                    .glassEffect(.regular, in: .circle)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                Image(systemName: "video.fill").font(.caption2).foregroundStyle(.white).padding(5)
+                    .background(.black.opacity(0.6), in: .circle)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(6)
+                    .allowsHitTesting(false)
             }
-            if hovering { actions }
+            if hovering { actions.transition(.opacity) }
         }
         .frame(width: 200, height: 125)
         .clipShape(.rect(cornerRadius: 12))
@@ -68,12 +67,6 @@ private struct DrawerCard: View {
         .contentShape(.rect(cornerRadius: 16))
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
-        .onTapGesture(count: 2) { store.onOpen?(item) }
-        .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() } preview: {
-            if let thumbnail {
-                Image(nsImage: thumbnail).resizable().scaledToFit().frame(width: 160).clipShape(.rect(cornerRadius: 8))
-            }
-        }
         .contextMenu {
             Button(item.isVideo ? "Trim & Export…" : "Annotate…") { store.onOpen?(item) }
             if !item.isVideo { Button("Pin to Screen") { store.onPin?(item) } }
@@ -99,33 +92,84 @@ private struct DrawerCard: View {
     private func copy() { Library.copyToPasteboard(item.url, isVideo: item.isVideo) }
     private func reveal() { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
 
-    private var actions: some View {
+    private var thumbnailLayer: some View {
         ZStack {
-            Rectangle().fill(.black.opacity(0.15))
-            VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    iconButton(item.isVideo ? "scissors" : "pencil.tip", item.isVideo ? "Trim & Export" : "Annotate") { store.onOpen?(item) }
-                    iconButton("doc.on.doc", "Copy", action: copy)
-                    if !item.isVideo { iconButton("pin", "Pin to Screen") { store.onPin?(item) } }
-                }
-                HStack(spacing: 8) {
-                    iconButton("folder", "Show in Finder", action: reveal)
-                    iconButton("trash", "Move to Trash") { store.trash(item) }
-                }
+            if let thumbnail {
+                Image(nsImage: thumbnail).resizable().aspectRatio(contentMode: .fill)
+            } else {
+                Rectangle().fill(.quaternary)
             }
-            VStack {
-                HStack { Spacer(); iconButton("xmark", "Remove from Drawer") { store.remove(item) }.controlSize(.mini) }
-                Spacer()
+        }
+        .frame(width: 200, height: 125)
+        .contentShape(.rect)
+        .onTapGesture(count: 2) { store.onOpen?(item) }
+        .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() } preview: {
+            if let thumbnail {
+                Image(nsImage: thumbnail).resizable().scaledToFit().frame(width: 160).clipShape(.rect(cornerRadius: 8))
             }
-            .padding(6)
         }
     }
 
-    private func iconButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Label(title, systemImage: symbol).labelStyle(.iconOnly) }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            .help(title)
+    /// Bottom toolbar over a dark gradient, plus a remove button top-right.
+    /// Only the buttons hit-test, so double-click and drag still reach the thumbnail between them.
+    private var actions: some View {
+        ZStack {
+            LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
+                .allowsHitTesting(false)
+            HStack(spacing: 6) {
+                CardIconButton(symbol: item.isVideo ? "scissors" : "pencil.tip",
+                               title: item.isVideo ? "Trim & Export" : "Annotate") { store.onOpen?(item) }
+                CardIconButton(symbol: "doc.on.doc", title: "Copy", action: copy)
+                if !item.isVideo { CardIconButton(symbol: "pin", title: "Pin to Screen") { store.onPin?(item) } }
+                CardIconButton(symbol: "folder", title: "Show in Finder", action: reveal)
+                CardIconButton(symbol: "trash", title: "Move to Trash") { store.trash(item) }
+            }
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .padding(.bottom, 7)
+            CardIconButton(symbol: "xmark", title: "Remove from Drawer", diameter: 22) { store.remove(item) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(3)
+        }
+    }
+}
+
+/// High-contrast circular icon button: white glyph on a dark disc, legible over any screenshot.
+private struct CardIconButton: View {
+    let symbol: String
+    let title: String
+    var diameter: CGFloat = 30
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).labelStyle(.iconOnly)
+        }
+        .buttonStyle(Style(diameter: diameter, hovering: hovering))
+        .onHover { hovering = $0 }
+        .help(title)
+    }
+
+    private struct Style: ButtonStyle {
+        let diameter: CGFloat
+        let hovering: Bool
+        @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+        func makeBody(configuration: Configuration) -> some View {
+            let base = reduceTransparency ? 1.0 : 0.68
+            configuration.label
+                .font(.system(size: diameter * 0.43, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: diameter, height: diameter)
+                .background(
+                    Color(white: configuration.isPressed ? 0.45 : hovering ? 0.28 : 0, opacity: hovering ? 0.95 : base),
+                    in: .circle)
+                .overlay(Circle().strokeBorder(.white.opacity(hovering ? 0.7 : 0.35), lineWidth: 1))
+                .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                // Hit target is never smaller than 28pt, whatever the visual size.
+                .frame(width: max(diameter, 28), height: max(diameter, 28))
+                .contentShape(.rect)
+        }
     }
 }
 
