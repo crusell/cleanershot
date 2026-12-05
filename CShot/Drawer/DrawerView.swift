@@ -68,15 +68,17 @@ private struct DrawerCard: View {
         .contentShape(.rect(cornerRadius: 16))
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
-        .onTapGesture(count: 2) { NSWorkspace.shared.open(item.url) }
+        .onTapGesture(count: 2) { store.onOpen?(item) }
         .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() } preview: {
             if let thumbnail {
                 Image(nsImage: thumbnail).resizable().scaledToFit().frame(width: 160).clipShape(.rect(cornerRadius: 8))
             }
         }
         .contextMenu {
+            Button(item.isVideo ? "Trim & Export…" : "Annotate…") { store.onOpen?(item) }
+            if !item.isVideo { Button("Pin to Screen") { store.onPin?(item) } }
             Button("Copy") { copy() }
-            Button("Open") { NSWorkspace.shared.open(item.url) }
+            Button("Open With Default App") { NSWorkspace.shared.open(item.url) }
             Button("Show in Finder") { reveal() }
             Divider()
             Button("Remove from Drawer") { store.remove(item) }
@@ -86,6 +88,7 @@ private struct DrawerCard: View {
         .accessibilityLabel(item.isVideo ? "Screen recording" : "Screenshot")
         .accessibilityValue(item.date.formatted(date: .abbreviated, time: .shortened))
         .accessibilityAddTraits(.isImage)
+        .accessibilityAction(named: item.isVideo ? "Trim and Export" : "Annotate") { store.onOpen?(item) }
         .accessibilityAction(named: "Copy") { copy() }
         .accessibilityAction(named: "Show in Finder") { reveal() }
         .accessibilityAction(named: "Remove from Drawer") { store.remove(item) }
@@ -99,10 +102,16 @@ private struct DrawerCard: View {
     private var actions: some View {
         ZStack {
             Rectangle().fill(.black.opacity(0.15))
-            HStack(spacing: 8) {
-                iconButton("doc.on.doc", "Copy", action: copy)
-                iconButton("folder", "Show in Finder", action: reveal)
-                iconButton("trash", "Move to Trash") { store.trash(item) }
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    iconButton(item.isVideo ? "scissors" : "pencil.tip", item.isVideo ? "Trim & Export" : "Annotate") { store.onOpen?(item) }
+                    iconButton("doc.on.doc", "Copy", action: copy)
+                    if !item.isVideo { iconButton("pin", "Pin to Screen") { store.onPin?(item) } }
+                }
+                HStack(spacing: 8) {
+                    iconButton("folder", "Show in Finder", action: reveal)
+                    iconButton("trash", "Move to Trash") { store.trash(item) }
+                }
             }
             VStack {
                 HStack { Spacer(); iconButton("xmark", "Remove from Drawer") { store.remove(item) }.controlSize(.mini) }

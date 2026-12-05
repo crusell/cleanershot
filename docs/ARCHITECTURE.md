@@ -5,18 +5,33 @@ CShot is a menu-bar-only app (`LSUIElement`). It has no main window, no Dock ico
 ```
 CShot/
 ├── App/
-│   ├── CShotApp.swift        MenuBarExtra and menu
-│   ├── AppModel.swift        Actions: capture, record, drawer, errors
-│   └── HotKeys.swift         Global hotkeys (Carbon RegisterEventHotKey)
+│   ├── CShotApp.swift          MenuBarExtra, menu, Settings window scene
+│   ├── AppModel.swift          All actions: capture, OCR, scrolling, timer, recording, drawer
+│   ├── Settings.swift          Preferences + shortcuts (UserDefaults, security-scoped save folder)
+│   ├── SettingsView.swift      Settings UI and shortcut recorder
+│   └── HotKeys.swift           Global hotkeys (Carbon RegisterEventHotKey)
 ├── Capture/
-│   ├── Capture.swift         Still capture (SCScreenshotManager) and Library (files, PNG, clipboard)
+│   ├── Capture.swift           Still capture (SCScreenshotManager), filters, Library (files, PNG, clipboard)
 │   ├── SelectionOverlay.swift  Area/window picker overlay
-│   ├── Recorder.swift        Screen recording (SCStream + SCRecordingOutput)
-│   └── Geometry.swift        Coordinate conversion (unit-tested)
+│   ├── Recorder.swift          Screen recording (SCStream + SCRecordingOutput)
+│   ├── RecordingOverlays.swift Click highlighter and webcam bubble (included in recordings)
+│   ├── ScrollingCapture.swift  Frame loop + controls for scrolling capture
+│   ├── Stitcher.swift          Scroll-offset detection and stitching (unit-tested)
+│   └── Geometry.swift          Coordinate conversion (unit-tested)
+├── Editor/
+│   ├── Annotation.swift        Tools, annotation model, renderer
+│   ├── EditorModel.swift       Editing state, undo/redo, crop, background, export
+│   ├── EditorView.swift        Toolbar + canvas
+│   ├── EditorWindow.swift      One window per file
+│   └── VideoEditor.swift       AVPlayerView trimming, MOV/MP4/GIF export
+├── Tools/
+│   ├── TextRecognizer.swift    Vision OCR
+│   ├── HUD.swift               Toasts and countdown
+│   └── PinWindow.swift         Pinned screenshots
 └── Drawer/
-    ├── DrawerStore.swift     Capture list, persisted as JSON
-    ├── DrawerView.swift      SwiftUI cards, thumbnails
-    └── DrawerPanel.swift     Floating non-activating NSPanel
+    ├── DrawerStore.swift       Capture list, persisted as JSON
+    ├── DrawerView.swift        SwiftUI cards, thumbnails
+    └── DrawerPanel.swift       Floating non-activating NSPanel
 ```
 
 ## Flow
@@ -35,6 +50,18 @@ hotkey / menu ─▶ AppModel ─▶ SelectionOverlay.pick() ─▶ Capture.area
 4. **Save.** PNGs are encoded off the main thread with ImageIO and tagged with Retina DPI (144 on 2× screens) so they open at their true point size. The file is copied to the pasteboard as both a file URL and PNG data.
 5. **Record.** `Recorder` runs an `SCStream` with an `SCRecordingOutput` that writes HEVC `.mov` directly. There's no manual AVAssetWriter pipeline. Dimensions are rounded to even pixels for HEVC. The file is handed to the drawer when `recordingOutputDidFinishRecording` fires.
 6. **Drawer.** `DrawerStore` is an `@Observable` list persisted to `drawer.json`. Files that have since been deleted are dropped on launch. `DrawerPanel` is a non-activating floating `NSPanel`, so it never steals focus. Thumbnails are downsampled with ImageIO / `AVAssetImageGenerator` off the main thread.
+
+## Editor
+
+Annotations are stored in **image pixel coordinates** and drawn by one renderer (`AnnotationRenderer`). The editor draws into a SwiftUI `Canvas` scaled to fit the window, and export renders the same drawing at 1:1 with `ImageRenderer`, so what you see is exactly what's saved. Pixelate draws a pre-pixelated copy of the image (Core Image `CIPixellate`) clipped to each region. Crop is destructive but undoable: undo snapshots include the base image.
+
+## Scrolling capture
+
+The selected area is captured about every 150 ms. Each frame is reduced to a narrow grayscale strip at full height, and `Stitcher.offset` finds how many rows the content moved by minimising the mean row difference over the overlap, with early exit. Frames that don't match confidently are skipped. `Stitcher.compose` then draws the first frame plus only the newly revealed rows of each later frame.
+
+## Recording overlays
+
+`Capture.filter` excludes all of CShot's windows **except** those passed in `including`. The webcam bubble and click-ring window are on that list, so they're recorded while the menu, drawer and recording frame are not.
 
 ## Coordinate spaces
 

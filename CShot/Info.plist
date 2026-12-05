@@ -24,6 +24,8 @@
 	<string>public.app-category.productivity</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>CShot shows your webcam in screen recordings only when you turn it on.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>CShot records your microphone only when you turn it on for a screen recording.</string>
 </dict>

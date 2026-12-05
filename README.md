@@ -1,7 +1,7 @@
 # CShot
 
 **A tiny, native screenshot and screen recorder for macOS.**
-Capture an area, a window or the whole screen, record video, and keep everything at hand in a floating drawer — in a ~600 KB app with zero dependencies.
+Capture an area, a window or the whole screen, record video, and keep everything at hand in a floating drawer — in a tiny app with zero dependencies.
 
 ![macOS 26+](https://img.shields.io/badge/macOS-26%2B-black) ![Swift 6](https://img.shields.io/badge/Swift-6-orange) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
@@ -10,43 +10,70 @@ Capture an area, a window or the whole screen, record video, and keep everything
 ## Why CShot
 
 - **Native and fast.** Swift 6, SwiftUI + AppKit, ScreenCaptureKit. No Electron, no web views, no frameworks to download.
-- **Thin.** One menu-bar app, ~850 lines of Swift, ~600 KB on disk. Nothing runs in the background except a hotkey listener.
+- **Thin.** One menu-bar app, ~2,650 lines of Swift, under 2 MB on disk. Nothing runs in the background except a hotkey listener.
 - **Private by default.** Sandboxed, hardened runtime, no network code at all. Captures stay on your Mac.
 - **Built for macOS 26.** Liquid Glass UI, the latest ScreenCaptureKit APIs, HEVC recording, Retina-correct PNGs.
 
 ## Features
 
+### Capture
 | | |
 |---|---|
-| **Capture Area** | Drag to select. Crosshair guides and a live size readout. Click without dragging to grab the whole display. |
-| **Capture Window** | Hover to highlight, click to capture. Includes the window's shadow on a transparent background. Press <kbd>Space</kbd> in area mode to switch. |
-| **Capture Fullscreen** | Captures the display under the mouse pointer at native resolution. |
-| **Record Screen** | Records an area or a full display to HEVC `.mov` at 60 fps, with optional system audio and microphone. A red dashed frame marks the region; it isn't recorded. |
-| **Drawer** | Every capture lands in a floating Liquid Glass drawer. Drag a thumbnail into any app, or hover to copy, reveal in Finder or trash it. Double-click to open. The drawer remembers your captures between launches. |
-| **Clipboard** | Screenshots are copied automatically, ready to paste. |
-| **Launch at Login** | One toggle in the menu. |
+| **Area** | Drag to select. Crosshair guides and a live size readout. Click without dragging to grab the whole display. |
+| **Window** | Hover to highlight, click to capture, with the window's shadow on a transparent background. Press <kbd>Space</kbd> to switch between area and window. |
+| **Fullscreen** | The display under the mouse pointer, at native resolution. |
+| **Previous area** | Re-captures the last area in one keystroke. |
+| **Scrolling capture** | Select an area, scroll, and CShot stitches the frames into one tall image. |
+| **Self-timer** | Select an area, then capture after 3, 5 or 10 seconds. |
+| **Capture text (OCR)** | Select an area and its text is recognized on-device with Vision and copied to the clipboard. |
+| **Hide desktop icons** | Optional: keep desktop clutter out of your screenshots. |
 
-CShot's own windows (the overlay, drawer, menu and recording frame) are never captured.
+### Record
+| | |
+|---|---|
+| **Screen recording** | An area or a full display to HEVC `.mov` at 60 fps, with optional system audio and microphone. The elapsed time shows in the menu bar. |
+| **Webcam overlay** | A round, draggable camera bubble that's recorded along with the screen. |
+| **Click highlights** | A ring appears at every click in the recording. |
+| **Countdown** | An optional 3-second countdown before recording starts. |
+| **Trim & export** | Trim a recording and export it as MOV, MP4 (HEVC) or an animated GIF. |
+
+### Edit & share
+| | |
+|---|---|
+| **Annotation editor** | Arrows, rectangles, ellipses, lines, pen, text, highlighter, pixelate (blur), numbered steps and crop. Includes colours, stroke sizes, select/move, delete, and undo/redo. |
+| **Background tool** | Put a screenshot on a gradient with padding, rounded corners and a shadow, ready to share. |
+| **Pin to screen** | Float a screenshot above all windows. Drag to move, resize from the edges, scroll to fade, double-click to close. |
+| **Drawer** | Every capture lands in a floating Liquid Glass drawer. Drag it into any app; annotate, pin, copy, reveal or trash it; double-click to edit. The drawer remembers your captures between launches. |
+| **Clipboard** | Screenshots are copied automatically (optional). |
+
+### Settings
+Save folder, after-capture behaviour (copy / show drawer / open editor), self-timer length, recording overlays and audio, **customizable global shortcuts**, and launch at login.
+
+CShot's own UI (overlay, drawer, menu, toasts) is never captured. The webcam bubble and click rings are captured on purpose.
 
 ## Keyboard shortcuts
 
-Global hotkeys work from any app. They use <kbd>⌥⇧⌘</kbd> so they don't collide with the built-in macOS shortcuts.
+Global hotkeys work from any app and can be changed in **Settings › Shortcuts**. By default they use <kbd>⌥⇧⌘</kbd> so they don't collide with the built-in macOS shortcuts.
 
-| Action | Shortcut |
+| Action | Default |
 |---|---|
 | Capture Fullscreen | <kbd>⌥⇧⌘3</kbd> |
 | Capture Area | <kbd>⌥⇧⌘4</kbd> |
 | Capture Window | <kbd>⌥⇧⌘5</kbd> |
 | Record Screen / Stop | <kbd>⌥⇧⌘6</kbd> |
+| Capture Previous Area | <kbd>⌥⇧⌘R</kbd> |
+| Scrolling Capture | <kbd>⌥⇧⌘S</kbd> |
+| Capture Text | <kbd>⌥⇧⌘T</kbd> |
 | Show / Hide Drawer | <kbd>⌥⇧⌘D</kbd> |
+| Self-Timer | none (set your own) |
 
-While selecting: <kbd>Space</kbd> toggles area / window mode, <kbd>Esc</kbd> cancels.
+While selecting: <kbd>Space</kbd> toggles area / window, <kbd>Esc</kbd> cancels. In the editor: <kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd> undo / redo, <kbd>⌘S</kbd> save, <kbd>⌘C</kbd> copy, <kbd>⌫</kbd> delete the selection, <kbd>↩</kbd> apply the crop.
 
 ## Install
 
 There's no signed release yet; build it from source (below). Notarized Developer ID builds will be published under [Releases](https://github.com/crusell/cshot/releases).
 
-On first capture macOS asks for **Screen & System Audio Recording** permission. Allow CShot in *System Settings › Privacy & Security*, then capture again. The microphone is only requested if you turn on *Record Microphone*.
+On first capture macOS asks for **Screen & System Audio Recording** permission. Allow CShot in *System Settings › Privacy & Security*, then capture again. The microphone and camera are only requested when you turn on *Record Microphone* or *Show Webcam*.
 
 ## Build from source
 
@@ -72,7 +99,7 @@ The Xcode project is generated from [`project.yml`](project.yml) and isn't check
 
 | What | Where |
 |---|---|
-| Screenshots (`.png`) and recordings (`.mov`) | `~/Pictures/CShot/` |
+| Screenshots (`.png`), recordings (`.mov`), exports (`.mp4`, `.gif`) | `~/Pictures/CShot/` (changeable in Settings) |
 | Drawer state | `~/Library/Containers/com.cshot.app/Data/Library/Application Support/drawer.json` |
 | Settings | `defaults read com.cshot.app` |
 

@@ -5,9 +5,10 @@ CShot handles everything on your screen, so it's built to need as little trust a
 ## Guarantees
 
 - **No network access.** The app contains no networking code and has no `network.client` entitlement. The sandbox would block outgoing connections anyway.
-- **App Sandbox.** CShot can only touch its own container and `~/Pictures` (where captures are saved).
+- **App Sandbox.** CShot can only touch its own container, `~/Pictures` (default save folder) and a folder you explicitly choose in Settings.
 - **Hardened Runtime.** No JIT, no unsigned code loading, no DYLD injection. Release builds don't carry `get-task-allow`, so other processes can't attach a debugger.
-- **No third-party code.** Only Apple frameworks: AppKit, SwiftUI, ScreenCaptureKit, AVFoundation, ImageIO, Carbon (hotkeys), ServiceManagement (launch at login).
+- **No third-party code.** Only Apple frameworks: AppKit, SwiftUI, ScreenCaptureKit, AVFoundation/AVKit, Vision (on-device OCR), Core Image, ImageIO, Carbon (hotkeys), ServiceManagement (launch at login).
+- **On-device only.** Text recognition runs locally with Vision; nothing is uploaded.
 - **No telemetry, no analytics, no accounts.**
 
 ## Entitlements
@@ -17,6 +18,9 @@ CShot handles everything on your screen, so it's built to need as little trust a
 | `com.apple.security.app-sandbox` | Run sandboxed |
 | `com.apple.security.assets.pictures.read-write` | Save captures to `~/Pictures/CShot` |
 | `com.apple.security.device.audio-input` | Record the microphone, only when *Record Microphone* is on |
+| `com.apple.security.device.camera` | Webcam overlay, only when *Show Webcam* is on |
+| `com.apple.security.files.user-selected.read-write` | Save to a folder you pick in Settings |
+| `com.apple.security.files.bookmarks.app-scope` | Remember that folder across launches |
 
 ## macOS permissions (TCC)
 
@@ -24,8 +28,9 @@ CShot handles everything on your screen, so it's built to need as little trust a
 |---|---|
 | Screen & System Audio Recording | First capture or recording |
 | Microphone | First recording with *Record Microphone* turned on |
+| Camera | First recording with *Show Webcam* turned on |
 
-CShot doesn't need Accessibility or Input Monitoring. Global hotkeys use `RegisterEventHotKey`, which only receives the specific key combinations CShot registers, not your keystrokes.
+CShot doesn't need Accessibility or Input Monitoring. Global hotkeys use `RegisterEventHotKey`, which only receives the specific key combinations CShot registers, not your keystrokes. Click highlighting only observes mouse-button presses (position), and only while a recording with that option is running.
 
 ## Distribution
 

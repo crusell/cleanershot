@@ -15,12 +15,12 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
     @ObservationIgnored private var url: URL?
     @ObservationIgnored private var frame: NSWindow?
 
-    func start(rect: CGRect, on screen: NSScreen, systemAudio: Bool, microphone: Bool) async throws {
+    func start(rect: CGRect, on screen: NSScreen, systemAudio: Bool, microphone: Bool, including: Set<CGWindowID> = []) async throws {
         if microphone, !(await AVCaptureDevice.requestAccess(for: .audio)) {
             throw NSError(domain: "CShot", code: 1, userInfo: [NSLocalizedDescriptionKey: "Microphone access was denied."])
         }
         let content = try await Capture.shareableContent()
-        let filter = Capture.filterExcludingSelf(try Capture.display(for: screen, in: content), content)
+        let filter = Capture.filter(try Capture.display(for: screen, in: content), content, including: including)
         let scale = screen.backingScaleFactor
 
         let config = SCStreamConfiguration()

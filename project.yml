@@ -29,6 +29,9 @@ targets:
         com.apple.security.app-sandbox: true
         com.apple.security.device.audio-input: true
         com.apple.security.assets.pictures.read-write: true
+        com.apple.security.device.camera: true
+        com.apple.security.files.user-selected.read-write: true
+        com.apple.security.files.bookmarks.app-scope: true
     info:
       path: CShot/Info.plist
       properties:
@@ -36,6 +39,7 @@ targets:
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.productivity
         NSMicrophoneUsageDescription: "CShot records your microphone only when you turn it on for a screen recording."
+        NSCameraUsageDescription: "CShot shows your webcam in screen recordings only when you turn it on."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cshot.app
@@ -44,7 +48,7 @@ targets:
   CShotTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [CShotTests, CShot/Capture/Geometry.swift]
+    sources: [CShotTests, CShot/Capture/Geometry.swift, CShot/Capture/Stitcher.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cshot.tests

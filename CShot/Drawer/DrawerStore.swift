@@ -12,6 +12,8 @@ struct DrawerItem: Codable, Identifiable, Hashable {
 final class DrawerStore {
     private(set) var items: [DrawerItem] = []
     @ObservationIgnored var onChange: (() -> Void)?
+    @ObservationIgnored var onOpen: ((DrawerItem) -> Void)?
+    @ObservationIgnored var onPin: ((DrawerItem) -> Void)?
 
     @ObservationIgnored private let saveURL: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -40,6 +42,12 @@ final class DrawerStore {
     func trash(_ item: DrawerItem) {
         try? FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
         remove(item)
+    }
+
+    /// Gives items for `url` a new identity so their thumbnails reload after the file changed.
+    func refresh(_ url: URL) {
+        for i in items.indices where items[i].url == url { items[i].id = UUID() }
+        changed()
     }
 
     func clear() {

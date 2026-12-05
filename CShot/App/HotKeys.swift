@@ -3,13 +3,31 @@ import Carbon.HIToolbox
 /// System-wide hotkeys via Carbon. Needs no Accessibility permission and works in the sandbox.
 final class HotKeys {
     static let shared = HotKeys()
-    static let modifiers = cmdKey | shiftKey | optionKey
-
     private var actions: [UInt32: () -> Void] = [:]
     private var refs: [EventHotKeyRef] = []
     private var installed = false
 
-    func register(_ keyCode: Int, modifiers: Int = HotKeys.modifiers, action: @escaping () -> Void) {
+    private var bindings: [(Shortcut, () -> Void)] = []
+
+    /// Replaces all registered hotkeys.
+    func set(_ bindings: [(Shortcut, () -> Void)]) {
+        self.bindings = bindings
+        resume()
+    }
+
+    /// Temporarily releases all hotkeys (e.g. while recording a new shortcut).
+    func suspend() {
+        refs.forEach { UnregisterEventHotKey($0) }
+        refs.removeAll()
+        actions.removeAll()
+    }
+
+    func resume() {
+        suspend()
+        for (s, action) in bindings { register(s.keyCode, modifiers: s.modifiers, action: action) }
+    }
+
+    private func register(_ keyCode: Int, modifiers: Int, action: @escaping () -> Void) {
         install()
         let id = UInt32(actions.count + 1)
         actions[id] = action

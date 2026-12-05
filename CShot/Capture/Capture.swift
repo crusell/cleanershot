@@ -28,15 +28,29 @@ enum Capture {
         return d
     }
 
-    static func filterExcludingSelf(_ display: SCDisplay, _ content: SCShareableContent) -> SCContentFilter {
-        let me = content.applications.filter { $0.processID == getpid() }
-        return SCContentFilter(display: display, excludingApplications: me, exceptingWindows: [])
+    /// Display filter that hides CShot's own windows (except `including`, e.g. webcam / click overlays
+    /// that should appear in a recording) and, if enabled, the desktop icons.
+    static func filter(_ display: SCDisplay, _ content: SCShareableContent, including: Set<CGWindowID> = []) -> SCContentFilter {
+        let me = getpid()
+        let keep = content.windows.filter { including.contains($0.windowID) }
+        guard Settings.shared.hideDesktopIcons else {
+            // App-based exclusion also covers CShot windows created later (menu, drawer) during a recording.
+            return SCContentFilter(display: display, excludingApplications: content.applications.filter { $0.processID == me },
+                                   exceptingWindows: keep)
+        }
+        let iconLevel = Int(CGWindowLevelForKey(.desktopIconWindow))
+        let excluded = content.windows.filter { w in
+            if including.contains(w.windowID) { return false }
+            if w.owningApplication?.processID == me { return true }
+            return w.owningApplication?.bundleIdentifier == "com.apple.finder" && w.windowLayer == iconLevel
+        }
+        return SCContentFilter(display: display, excludingWindows: excluded)
     }
 
     /// Captures `rect` (Cocoa global coordinates) on `screen` at native pixel resolution.
     static func area(_ rect: CGRect, on screen: NSScreen) async throws -> CGImage {
         let content = try await shareableContent()
-        let filter = filterExcludingSelf(try display(for: screen, in: content), content)
+        let filter = filter(try display(for: screen, in: content), content)
         let scale = screen.backingScaleFactor
         let config = SCStreamConfiguration()
         config.sourceRect = Geometry.displayLocalRect(rect, screenFrame: screen.frame)
@@ -65,13 +79,7 @@ enum Capture {
 
 /// Where captures live on disk and how they're written.
 enum Library {
-    /// Real ~/Pictures/CShot (not the sandbox container path), so dragged files have a normal path.
-    static let folder: URL = {
-        let home = URL(fileURLWithPath: String(cString: getpwuid(getuid())!.pointee.pw_dir))
-        let url = home.appending(path: "Pictures/CShot", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }()
+    static var folder: URL { Settings.shared.saveFolder }
 
     static func newURL(ext: String) -> URL {
         let f = DateFormatter()
@@ -93,6 +101,19 @@ enum Library {
             CGImageDestinationAddImage(dest, image, [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi] as CFDictionary)
             guard CGImageDestinationFinalize(dest) else { throw CaptureError.writeFailed }
         }.value
+    }
+
+    /// Reads the Retina scale a PNG was saved with (from its DPI), defaulting to 1.
+    nonisolated static func scale(of url: URL) -> CGFloat {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              let dpi = props[kCGImagePropertyDPIWidth] as? CGFloat, dpi > 0 else { return 1 }
+        return dpi / 72
+    }
+
+    nonisolated static func loadImage(_ url: URL) -> CGImage? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(src, 0, nil)
     }
 
     static func copyToPasteboard(_ url: URL, isVideo: Bool) {
