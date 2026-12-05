@@ -37,8 +37,9 @@ private struct SharingSetupView: View {
             GlassEffectContainer(spacing: 10) {
                 VStack(spacing: 10) {
                     switch setup.phase {
-                    case .token: accountStep; tokenStep
+                    case .token: accountStep; tokenStep; codeStep
                     case .choose: addressStep
+                    case .replaceExisting: replaceStep
                     case .deploying, .failed: progress
                     case .done(let url): done(url)
                     }
@@ -90,6 +91,29 @@ private struct SharingSetupView: View {
             }
             if setup.busy { ProgressView().controlSize(.small) }
             if let error = setup.error { ErrorText(error) }
+        }
+    }
+
+    private var codeStep: some View {
+        Card(number: nil, title: "Already set up on another Mac?",
+             detail: "Paste its setup code from Settings › Sharing › Copy Setup Code. No Cloudflare token needed.") {
+            EmptyView()
+        } extra: {
+            HStack {
+                SecureField("Paste setup code", text: $setup.code)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { Task { await setup.connect(code: setup.code) } }
+                Button("Connect") { Task { await setup.connect(code: setup.code) } }
+                    .buttonStyle(.glass)
+                    .disabled(setup.code.trimmingCharacters(in: .whitespaces).isEmpty || setup.busy)
+            }
+        }
+    }
+
+    private var replaceStep: some View {
+        Card(number: nil, title: "Sharing is already set up in this account",
+             detail: "Another Mac probably set it up. To use it here too, go back and paste that Mac's setup code instead. Setting it up again gives the Worker a new secret, and other Macs then need the new setup code. Existing links keep working either way.") {
+            Image(systemName: "exclamationmark.triangle.fill").font(.title2).foregroundStyle(.orange)
         }
     }
 
@@ -157,13 +181,18 @@ private struct SharingSetupView: View {
             if case .failed = setup.phase {
                 Button("Back") { setup.phase = .choose }.buttonStyle(.glass)
             }
+            if case .replaceExisting = setup.phase {
+                Button("Use a Setup Code") { setup.phase = .token }.buttonStyle(.glass)
+            }
             Spacer()
             switch setup.phase {
             case .choose:
                 Button("Set Up Sharing") { Task { await setup.deploy() } }
                     .buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
             case .failed:
-                Button("Try Again") { Task { await setup.deploy() } }.buttonStyle(.glassProminent)
+                Button("Try Again") { Task { await setup.deploy(replacing: true) } }.buttonStyle(.glassProminent)
+            case .replaceExisting:
+                Button("Set Up Again") { Task { await setup.deploy(replacing: true) } }.buttonStyle(.glass)
             case .done:
                 Button("Done", action: close).buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
             default:

@@ -65,6 +65,12 @@ struct CloudflareAPI {
                                         contentType: "multipart/form-data; boundary=\(boundary)")
     }
 
+    func workerExists(_ name: String, account: String) async throws -> Bool {
+        struct Script: Decodable { let id: String }
+        let scripts: [Script] = try await call("GET", "accounts/\(account)/workers/scripts")
+        return scripts.contains { $0.id == name }
+    }
+
     func schedule(_ name: String, account: String, cron: String) async throws {
         let _: Ignored = try await call("PUT", "accounts/\(account)/workers/scripts/\(name)/schedules",
                                         body: try JSONSerialization.data(withJSONObject: [["cron": cron]]))
@@ -118,7 +124,7 @@ struct CloudflareAPI {
 /// Drives the setup guide: token → account/domain choice → deploy → test.
 @Observable
 final class SharingSetup {
-    enum Phase: Equatable { case token, choose, deploying, done(URL), failed(String) }
+    enum Phase: Equatable { case token, choose, replaceExisting, deploying, done(URL), failed(String) }
     enum StepState { case pending, running, done, failed }
 
     static let workerName = "cshot-share"
@@ -151,6 +157,7 @@ final class SharingSetup {
     var subdomain = "share"
     var stepStates = Array(repeating: StepState.pending, count: steps.count)
     var note: String?
+    var code = ""
 
     var zonesForAccount: [CloudflareAPI.Zone] { zones.filter { $0.account.id == account?.id } }
 
@@ -183,9 +190,28 @@ final class SharingSetup {
         }
     }
 
-    func deploy() async {
+    /// Connects this Mac to a Worker another Mac already set up.
+    func connect(code: String) async {
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            phase = .done(try await ShareAccount.shared.connect(code: code))
+            self.code = ""
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Deploys the Worker. If one already exists (another Mac set it up), asks first: redeploying gives it a new
+    /// secret, which disconnects those Macs until they get the new setup code.
+    func deploy(replacing: Bool = false) async {
         guard let account else { return }
         let api = CloudflareAPI(token: token.trimmingCharacters(in: .whitespacesAndNewlines))
+        if !replacing, (try? await api.workerExists(Self.workerName, account: account.id)) == true {
+            phase = .replaceExisting
+            return
+        }
         let uploadToken = Self.randomToken()
         stepStates = stepStates.map { _ in .pending }
         note = nil

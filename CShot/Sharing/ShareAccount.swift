@@ -22,6 +22,30 @@ final class ShareAccount {
         self.endpoint = endpoint
     }
 
+    // MARK: Setup code (connect more Macs to the same Worker)
+
+    private static let codePrefix = "cshot-share-1:"
+    private struct CodePayload: Codable { let e: URL; let t: String }
+
+    /// One string with the Worker address and upload secret, to paste into CShot on another Mac.
+    var setupCode: String? {
+        guard let endpoint, let token = Keychain.read(),
+              let json = try? JSONEncoder().encode(CodePayload(e: endpoint, t: token)) else { return nil }
+        return Self.codePrefix + json.base64EncodedString()
+    }
+
+    /// Connects this Mac from a setup code, after checking the Worker accepts it.
+    func connect(code: String) async throws -> URL {
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix(Self.codePrefix),
+              let data = Data(base64Encoded: String(trimmed.dropFirst(Self.codePrefix.count))),
+              let payload = try? JSONDecoder().decode(CodePayload.self, from: data),
+              payload.e.scheme == "https" else { throw ShareError.badCode }
+        guard await Self.ping(payload.e, token: payload.t) else { throw ShareError.unauthorized }
+        try connect(endpoint: payload.e, token: payload.t)
+        return payload.e
+    }
+
     /// Forgets the Worker locally. Files already shared stay online until they expire or are deleted in Cloudflare.
     func disconnect() {
         Keychain.delete()
@@ -75,11 +99,12 @@ final class ShareAccount {
 }
 
 enum ShareError: LocalizedError {
-    case notConfigured, unauthorized, tooLarge, server(Int)
+    case notConfigured, unauthorized, tooLarge, badCode, server(Int)
     var errorDescription: String? {
         switch self {
         case .notConfigured: "Sharing isn't set up yet."
         case .unauthorized: "Your share Worker rejected CShot's token. Run the sharing setup again."
+        case .badCode: "That isn't a CShot setup code. Copy it again from Settings › Sharing on the other Mac."
         case .tooLarge: "This file is too large for your Cloudflare plan (100 MB on Free)."
         case .server(let code): "The share Worker returned an error (HTTP \(code))."
         }

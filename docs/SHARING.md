@@ -23,6 +23,17 @@ Settings › Sharing › **Set Up Sharing…**, or **Copy Link** before setup:
 
 The API token is used only during setup and never stored, so you can delete it in Cloudflare afterwards. CShot keeps just the Worker address (preferences) and the upload secret (Keychain, this Mac only).
 
+## More than one Mac
+
+Set up once, then connect your other Macs with a **setup code**. No Cloudflare token is needed.
+
+1. On the Mac that's set up: Settings › Sharing › **Copy Setup Code**.
+2. On the other Mac: open the sharing setup and paste it under **Already set up on another Mac?** CShot checks that the Worker accepts it before saving.
+
+The code holds the Worker address and the upload secret, so treat it like a password. Universal Clipboard or AirDrop are good ways to move it.
+
+If you run the full setup again on an account that already has the Worker, CShot asks first. Redeploying gives the Worker a new secret, so every other Mac then needs the new setup code. Existing links keep working.
+
 ## Limits
 
 - Uploads are capped by Cloudflare's request body limit: 100 MB on the Free plan.

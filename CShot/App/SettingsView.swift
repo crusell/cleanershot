@@ -74,6 +74,14 @@ struct SettingsView: View {
                     LabeledContent("Links open on") {
                         Text(endpoint.host() ?? endpoint.absoluteString).textSelection(.enabled)
                     }
+                    LabeledContent("Other Macs") {
+                        Button("Copy Setup Code") {
+                            if let code = account.setupCode {
+                                Library.copyText(code)
+                                HUD.toast("Setup code copied", symbol: "key")
+                            }
+                        }
+                    }
                     HStack {
                         Button("Set Up Again…") { SharingSetupWindow.shared.show() }
                         Spacer()
@@ -85,7 +93,7 @@ struct SettingsView: View {
                     }
                 }
             } footer: {
-                Text("Links are served by a Worker and R2 bucket in your own Cloudflare account, on your own domain.")
+                Text("Links are served by a Worker and R2 bucket in your own Cloudflare account, on your own domain. To use it on another Mac, paste the setup code into that Mac's sharing setup. The code contains your upload secret, so treat it like a password.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
