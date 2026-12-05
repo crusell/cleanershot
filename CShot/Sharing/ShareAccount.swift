@@ -65,7 +65,7 @@ final class ShareAccount {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream",
                          forHTTPHeaderField: "Content-Type")
-        let (data, response) = try await URLSession.shared.upload(for: request, fromFile: file)
+        let (data, response) = try await Self.notLiveIfUnreachable(endpoint) { try await URLSession.shared.upload(for: request, fromFile: file) }
         try Self.check(response, data)
         struct Uploaded: Decodable { let url: URL }
         return try JSONDecoder().decode(Uploaded.self, from: data).url
@@ -76,8 +76,23 @@ final class ShareAccount {
         var request = URLRequest(url: endpoint.appending(path: "api/\(link.lastPathComponent)"))
         request.httpMethod = "DELETE"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await Self.notLiveIfUnreachable(endpoint) { try await URLSession.shared.data(for: request) }
         try Self.check(response, data)
+    }
+
+    /// A new address fails DNS or TLS until Cloudflare's changes have propagated; say so instead of a raw network error.
+    private static func notLiveIfUnreachable<T>(_ endpoint: URL, _ work: () async throws -> T) async throws -> T {
+        do {
+            return try await work()
+        } catch let e as URLError where [.cannotFindHost, .dnsLookupFailed, .secureConnectionFailed,
+                                         .serverCertificateUntrusted, .serverCertificateHasUnknownRoot].contains(e.code) {
+            throw ShareError.notLiveYet(endpoint.host() ?? endpoint.absoluteString)
+        }
+    }
+
+    func isReachable() async -> Bool {
+        guard let endpoint, let token = Keychain.read() else { return false }
+        return await Self.ping(endpoint, token: token)
     }
 
     /// True if the Worker answers with this token.
@@ -99,11 +114,13 @@ final class ShareAccount {
 }
 
 enum ShareError: LocalizedError {
-    case notConfigured, unauthorized, tooLarge, badCode, server(Int)
+    case notConfigured, unauthorized, tooLarge, badCode, server(Int), notLiveYet(String)
     var errorDescription: String? {
         switch self {
         case .notConfigured: "Sharing isn't set up yet."
         case .unauthorized: "Your share Worker rejected CShot's token. Run the sharing setup again."
+        case .notLiveYet(let host):
+            "\(host) isn't reachable from this Mac yet. A new sharing address needs its DNS record and certificate to spread across the internet, which usually takes a few minutes and occasionally up to an hour. Try again shortly."
         case .badCode: "That isn't a CShot setup code. Copy it again from Settings › Sharing on the other Mac."
         case .tooLarge: "This file is too large for your Cloudflare plan (100 MB on Free)."
         case .server(let code): "The share Worker returned an error (HTTP \(code))."

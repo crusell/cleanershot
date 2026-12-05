@@ -130,7 +130,9 @@ final class SharingSetup {
     static let workerName = "cshot-share"
     static let bucketName = "cshot-share"
     static let steps = ["Create R2 bucket", "Deploy share Worker", "Schedule cleanup of expired links",
-                        "Connect address", "Test the link"]
+                        "Connect address", "Wait for the address to go live"]
+    /// How long the last step waits for DNS + certificate before finishing anyway.
+    static let liveTimeout = 120
 
     /// Opens Cloudflare's "create token" page with exactly the permissions the setup needs.
     static let tokenURL: URL = {
@@ -156,7 +158,11 @@ final class SharingSetup {
     var zone: CloudflareAPI.Zone?
     var subdomain = "share"
     var stepStates = Array(repeating: StepState.pending, count: steps.count)
-    var note: String?
+    /// Seconds left while waiting for the new address to answer; nil when not waiting.
+    var waitLeft: Int?
+    /// True when setup finished but the address didn't answer yet (DNS still propagating).
+    var notLiveYet = false
+    var checking = false
     var code = ""
 
     var zonesForAccount: [CloudflareAPI.Zone] { zones.filter { $0.account.id == account?.id } }
@@ -214,7 +220,7 @@ final class SharingSetup {
         }
         let uploadToken = Self.randomToken()
         stepStates = stepStates.map { _ in .pending }
-        note = nil
+        notLiveYet = false
         phase = .deploying
         var step = 0
         func run<T>(_ work: () async throws -> T) async throws -> T {
@@ -243,21 +249,30 @@ final class SharingSetup {
                 }
                 return try await api.enableWorkersDev(Self.workerName, account: account.id)
             }
-            // New hostnames need DNS and a certificate; give them up to ~2 minutes.
+            // New hostnames need DNS and a certificate: try every 5 s, with a visible countdown.
             stepStates[step] = .running
             var live = false
-            for _ in 0..<24 where !live {
-                live = await ShareAccount.ping(endpoint, token: uploadToken)
-                if !live { try? await Task.sleep(for: .seconds(5)) }
+            for elapsed in 0..<Self.liveTimeout where !live {
+                waitLeft = Self.liveTimeout - elapsed
+                if elapsed % 5 == 0 { live = await ShareAccount.ping(endpoint, token: uploadToken) }
+                if !live { try? await Task.sleep(for: .seconds(1)) }
             }
+            waitLeft = nil
             stepStates[step] = live ? .done : .failed
-            if !live { note = "The address isn't answering yet. New domains can take a few minutes to go live; sharing is saved and will work once it does." }
+            notLiveYet = !live
             try ShareAccount.shared.connect(endpoint: endpoint, token: uploadToken)
             token = ""   // the Cloudflare token isn't needed any more
             phase = .done(endpoint)
         } catch {
             phase = .failed(error.localizedDescription)
         }
+    }
+
+    /// After a setup that finished before DNS was ready: try the address again.
+    func checkAgain() async {
+        checking = true
+        defer { checking = false }
+        if await ShareAccount.shared.isReachable() { notLiveYet = false }
     }
 
     private static func randomToken() -> String {

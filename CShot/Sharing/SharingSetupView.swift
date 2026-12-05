@@ -148,7 +148,7 @@ private struct SharingSetupView: View {
     }
 
     private var progress: some View {
-        Card(number: 4, title: "Setting up", detail: "This takes under a minute; new domains can take a little longer.") {
+        Card(number: 4, title: "Setting up", detail: "Usually under a minute. A new domain can take a couple of minutes to go live.") {
             EmptyView()
         } extra: {
             VStack(alignment: .leading, spacing: 8) {
@@ -158,16 +158,43 @@ private struct SharingSetupView: View {
                         Text(SharingSetup.steps[i])
                     }
                 }
+                if let left = setup.waitLeft { waiting(left) }
                 if case .failed(let message) = setup.phase { ErrorText(message) }
             }
         }
+    }
+
+    private func waiting(_ left: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ProgressView(value: Double(SharingSetup.liveTimeout - left), total: Double(SharingSetup.liveTimeout))
+            Text("Waiting for DNS and the HTTPS certificate… up to \(Duration.seconds(left).formatted(.time(pattern: .minuteSecond))) left")
+                .font(.callout).monospacedDigit()
+            Text("Cloudflare is publishing your new address. It's often live within a minute, but DNS can take longer to reach your Mac. If time runs out, setup is still saved.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.leading, 26)
+        .padding(.top, 4)
     }
 
     private func done(_ url: URL) -> some View {
         Card(number: nil, title: "Sharing is ready", detail: "Use Copy Link on a capture in the drawer. Links open on \(url.host() ?? url.absoluteString).") {
             Image(systemName: "checkmark.circle.fill").font(.title).foregroundStyle(.green)
         } extra: {
-            if let note = setup.note { Text(note).font(.callout).foregroundStyle(.orange) }
+            if setup.notLiveYet {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("\(url.host() ?? "Your address") isn't reachable from this Mac yet", systemImage: "clock.badge.exclamationmark")
+                        .font(.callout.weight(.semibold)).foregroundStyle(.orange)
+                    Text("That's normal for a new address. Its DNS record and certificate have to spread across the internet, which usually takes a few minutes and occasionally up to an hour. Sharing is saved; Copy Link starts working as soon as the address is live.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Button("Check Again") { Task { await setup.checkAgain() } }.buttonStyle(.glass).disabled(setup.checking)
+                        if setup.checking { ProgressView().controlSize(.small) }
+                    }
+                }
+            } else {
+                Label("\(url.host() ?? "Your address") is live", systemImage: "checkmark.seal.fill")
+                    .font(.callout).foregroundStyle(.green)
+            }
             Text("You can delete the API token in Cloudflare now; CShot doesn't need it again. Choose how long links last in Settings › Sharing.")
                 .font(.callout).foregroundStyle(.secondary)
         }
