@@ -7,6 +7,8 @@ final class EditorWindows {
     private let windows = FileWindows()
     var onSaved: ((URL) -> Void)?
 
+    func close(_ url: URL, into target: CGRect?) { windows.close(url, into: target) }
+
     func open(_ url: URL) {
         windows.show(url) {
             guard let model = EditorModel(url: url) else { return nil }

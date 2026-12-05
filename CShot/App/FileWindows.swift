@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 
 /// One window per file: reopening a file focuses its window; closed windows are released.
 final class FileWindows: NSObject, NSWindowDelegate {
@@ -15,6 +16,20 @@ final class FileWindows: NSObject, NSWindowDelegate {
         w.center()
         w.makeKeyAndOrderFront(nil)
         windows[url] = w
+    }
+
+    /// Closes the file's window, shrinking it into `target` (e.g. the drawer) first when given.
+    func close(_ url: URL, into target: CGRect?) {
+        guard let w = windows[url] else { return }
+        guard let target, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return w.close() }
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.25
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            w.animator().setFrame(target, display: true)
+            w.animator().alphaValue = 0
+        } completionHandler: {
+            MainActor.assumeIsolated { w.close() }
+        }
     }
 
     func windowWillClose(_ notification: Notification) {

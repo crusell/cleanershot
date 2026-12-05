@@ -16,7 +16,7 @@ final class AppModel {
         store.onPin = { PinWindows.shared.pin($0.url) }
         recorder.onFinish = { [weak self] url in self?.added(url, isVideo: true) }
         recorder.onError = { [weak self] in self?.show($0) }
-        EditorWindows.shared.onSaved = { [weak self] url in self?.store.refresh(url); HUD.toast("Saved") }
+        EditorWindows.shared.onSaved = { [weak self] url in self?.editorSaved(url) }
         VideoEditors.shared.onExported = { [weak self] url, isVideo in self?.added(url, isVideo: isVideo) }
         settings.onShortcutsChanged = { [weak self] in self?.registerHotKeys() }
         registerHotKeys()
@@ -150,6 +150,14 @@ final class AppModel {
         if item.isVideo { VideoEditors.shared.open(item.url) }
         else if item.url.pathExtension.lowercased() == "png" { EditorWindows.shared.open(item.url) }
         else { NSWorkspace.shared.open(item.url) }
+    }
+
+    /// After saving in the editor: refresh the card, show the drawer and shrink the editor into it.
+    private func editorSaved(_ url: URL) {
+        if !store.items.contains(where: { $0.url == url }) { store.add(url, isVideo: false) }
+        store.refresh(url)
+        drawer.show()
+        EditorWindows.shared.close(url, into: drawer.isVisible ? drawer.frame : nil)
     }
 
     private func added(_ url: URL, isVideo: Bool) {

@@ -20,6 +20,7 @@ final class DrawerPanel {
     }
 
     var isVisible: Bool { panel.isVisible }
+    var frame: CGRect { panel.frame }
 
     func show() {
         guard !store.items.isEmpty else { return hide() }

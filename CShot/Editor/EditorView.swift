@@ -67,7 +67,14 @@ struct EditorView: View {
                 .keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!model.canRedo).buttonStyle(.glass)
             Button("Copy") { Task { await model.copy() } }.keyboardShortcut("c").buttonStyle(.glass)
             Button("Save") {
-                Task { try? await model.save(); onSaved() }
+                Task {
+                    do {
+                        try await model.save()
+                        onSaved()
+                    } catch {
+                        NSAlert(error: error).runModal()   // stay open so no edits are lost
+                    }
+                }
             }
             .keyboardShortcut("s").buttonStyle(.glassProminent)
         }
