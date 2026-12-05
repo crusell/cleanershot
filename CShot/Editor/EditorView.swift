@@ -5,6 +5,7 @@ struct EditorView: View {
     var onSaved: () -> Void
     @State private var dragStart: CGPoint?
     @State private var showBackground = false
+    @State private var showColors = false
     @FocusState private var textFocused: Bool
 
     var body: some View {
@@ -22,7 +23,9 @@ struct EditorView: View {
     // MARK: Toolbar
 
     private var toolbar: some View {
+        // Both groups keep their full width, so the window can't shrink past the toolbar.
         HStack(spacing: 10) {
+            HStack(spacing: 10) {
             GlassEffectContainer(spacing: 4) {
                 HStack(spacing: 4) {
                     ForEach(Tool.allCases) { tool in
@@ -36,28 +39,42 @@ struct EditorView: View {
                 }
             }
             Divider().frame(height: 22)
-            HStack(spacing: 5) {
-                ForEach(EditorModel.palette, id: \.self) { c in
-                    Circle().fill(c)
-                        .frame(width: 16, height: 16)
-                        .overlay(Circle().stroke(.primary.opacity(model.color == c ? 0.9 : 0.15), lineWidth: model.color == c ? 2 : 1))
-                        .onTapGesture { model.color = c }
-                        .accessibilityLabel(c.description)
-                        .accessibilityAddTraits(.isButton)
+            Button { showColors.toggle() } label: {
+                Label {
+                    Text("Color")
+                } icon: {
+                    Circle().fill(model.color).frame(width: 14, height: 14)
+                        .overlay(Circle().stroke(.primary.opacity(0.25), lineWidth: 1))
                 }
+                .labelStyle(.iconOnly).frame(width: 18, height: 18)
             }
-            Picker("Stroke", selection: $model.strokeSize) {
-                Image(systemName: "line.diagonal").tag(0)
-                Image(systemName: "line.diagonal").fontWeight(.bold).tag(1)
-                Image(systemName: "line.diagonal").fontWeight(.black).tag(2)
+            .buttonStyle(.glass)
+            .help("Color")
+            .popover(isPresented: $showColors, arrowEdge: .bottom) { colorGrid }
+            Menu {
+                Picker("Line Width", selection: $model.strokeSize) {
+                    Text("Thin").tag(0)
+                    Text("Medium").tag(1)
+                    Text("Thick").tag(2)
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Image(systemName: "line.diagonal").fontWeight([.regular, .bold, .black][model.strokeSize])
             }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 96)
+            .menuIndicator(.visible)
+            .fixedSize()
+            .buttonStyle(.glass)
+            .help("Line Width")
+            }
+            .fixedSize()
             Spacer()
+            HStack(spacing: 10) {
             if model.cropRect != nil {
                 Button("Apply Crop") { model.applyCrop() }.keyboardShortcut(.return, modifiers: [])
                     .buttonStyle(.glassProminent)
             }
-            Button { showBackground.toggle() } label: { Label("Background", systemImage: "rectangle.inset.filled") }
+            Button { showBackground.toggle() } label: { Label("Background", systemImage: "rectangle.inset.filled").labelStyle(.iconOnly) }
+                .help("Background")
                 .buttonStyle(.glass)
                 .tint(model.background.enabled ? .accentColor : nil)
                 .popover(isPresented: $showBackground) { BackgroundControls(style: $model.background).padding() }
@@ -77,10 +94,30 @@ struct EditorView: View {
                 }
             }
             .keyboardShortcut("s").buttonStyle(.glassProminent)
+            }
+            .fixedSize()
         }
         .controlSize(.regular)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+
+    private var colorGrid: some View {
+        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+            ForEach(0..<2) { row in
+                GridRow {
+                    ForEach(EditorModel.palette[row * 4 ..< row * 4 + 4], id: \.self) { c in
+                        Button { model.color = c; showColors = false } label: {
+                            Circle().fill(c).frame(width: 22, height: 22)
+                                .overlay(Circle().stroke(.primary.opacity(model.color == c ? 0.9 : 0.15), lineWidth: model.color == c ? 2 : 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(c.description)
+                    }
+                }
+            }
+        }
+        .padding(12)
     }
 
     // MARK: Canvas
