@@ -1,10 +1,11 @@
 import AppKit
+import SwiftUI
 
 extension NSPanel {
     /// Borderless, transparent, non-activating panel on every Space. Used for HUDs, frames and overlays.
     static func overlay(_ rect: CGRect, level: NSWindow.Level = .statusBar, clickThrough: Bool = true,
-                        content: NSView) -> NSPanel {
-        let p = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+                        extraStyle: NSWindow.StyleMask = [], content: NSView) -> Self {
+        let p = Self(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel, extraStyle], backing: .buffered, defer: false)
         p.setFrame(rect, display: false)
         p.contentView = content
         p.level = level
@@ -16,6 +17,13 @@ extension NSPanel {
         p.hidesOnDeactivate = false
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         return p
+    }
+
+    /// A panel sized to fit a SwiftUI view, at `origin(size)`.
+    static func hosting(_ view: some View, clickThrough: Bool = true, origin: (CGSize) -> CGPoint = { _ in .zero }) -> NSPanel {
+        let host = NSHostingView(rootView: view)
+        let size = host.fittingSize
+        return overlay(CGRect(origin: origin(size), size: size), clickThrough: clickThrough, content: host)
     }
 
     /// A coloured frame drawn just outside `rect`, so it never appears inside a capture of that rect.
@@ -42,8 +50,20 @@ private final class RegionFrameView: NSView {
 }
 
 extension NSScreen {
-    static var underMouse: NSScreen? {
-        screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? main
+    /// The screen containing `point` (Cocoa global coordinates), else the main screen.
+    static func containing(_ point: CGPoint) -> NSScreen? {
+        screens.first { $0.frame.contains(point) } ?? main
+    }
+
+    static var underMouse: NSScreen? { containing(NSEvent.mouseLocation) }
+}
+
+extension Timer {
+    /// A repeating main-run-loop timer that keeps firing while menus are open.
+    static func onMain(every interval: TimeInterval, _ body: @escaping @MainActor () -> Void) -> Timer {
+        let t = Timer(timeInterval: interval, repeats: true) { _ in MainActor.assumeIsolated(body) }
+        RunLoop.main.add(t, forMode: .common)
+        return t
     }
 }
 

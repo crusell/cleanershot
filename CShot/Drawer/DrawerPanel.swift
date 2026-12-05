@@ -1,4 +1,5 @@
 import AppKit
+import Observation
 import SwiftUI
 
 /// Floating, non-activating panel in the bottom-left corner that hosts the drawer.
@@ -6,17 +7,13 @@ final class DrawerPanel {
     private let store: DrawerStore
     private let panel: NSPanel
 
-    init(store: DrawerStore) {
+    init(store: DrawerStore, open: @escaping (DrawerItem) -> Void, pin: @escaping (DrawerItem) -> Void) {
         self.store = store
-        panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.level = .floating
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.hidesOnDeactivate = false
-        panel.isMovableByWindowBackground = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentView = FirstMouseHostingView(rootView: DrawerView(store: store))
+        panel = .overlay(.zero, level: .floating, clickThrough: false,
+                         content: FirstMouseHostingView(rootView: DrawerView(store: store, open: open, pin: pin)))
+        Task { [weak self] in
+            for await _ in Observations({ store.items.count }) { self?.refresh() }
+        }
     }
 
     var isVisible: Bool { panel.isVisible }
@@ -34,7 +31,7 @@ final class DrawerPanel {
 
     /// Re-fits the panel after the item list changes.
     /// Grows immediately; shrinks (or hides) after the removal animation so cards aren't clipped.
-    func refresh() {
+    private func refresh() {
         guard isVisible else { return }
         if targetHeight() >= panel.frame.height { return layout() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [self] in
@@ -42,8 +39,9 @@ final class DrawerPanel {
         }
     }
 
-    private var visibleFrame: CGRect { (NSScreen.main ?? NSScreen.screens[0]).visibleFrame }
+    private var visibleFrame: CGRect { (NSScreen.underMouse ?? NSScreen.screens[0]).visibleFrame }
 
+    /// Card 125 + padding 8 + spacing 10 per item, plus footer and outer padding (see DrawerView).
     private func targetHeight() -> CGFloat {
         store.items.isEmpty ? 0 : min(CGFloat(store.items.count) * 143 + 60, visibleFrame.height - 24)
     }

@@ -4,7 +4,6 @@ import QuartzCore
 /// One window per file: reopening a file focuses its window; closed windows are released.
 final class FileWindows: NSObject, NSWindowDelegate {
     private var windows: [URL: NSWindow] = [:]
-    var onClose: ((NSWindow) -> Void)?
 
     func show(_ url: URL, make: () -> NSWindow?) {
         NSApp.activate()
@@ -34,7 +33,6 @@ final class FileWindows: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         guard let w = notification.object as? NSWindow else { return }
-        onClose?(w)
         windows = windows.filter { $0.value !== w }
     }
 }

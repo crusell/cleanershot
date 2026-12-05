@@ -47,24 +47,22 @@ final class ScrollingCapture {
         guard let luma else { return }
         if last == nil {
             pieces = [image]
+            state.pixelHeight = image.height
         } else {
             guard let dy, dy > 0, let strip = Stitcher.bottomStrip(of: image, rows: dy) else { return }
             pieces.append(strip)
+            state.pixelHeight += dy
         }
         lastLuma = luma
-        state.pixelHeight += last == nil ? image.height : dy ?? 0
         if state.pixelHeight >= Self.maxHeight { state.outcome = .done }
     }
 
     private func makeControls() -> NSPanel {
-        let state = state
-        let view = NSHostingView(rootView: ScrollControls(state: state,
-                                                          done: { state.outcome = .done },
-                                                          cancel: { state.outcome = .cancelled }))
-        let size = view.fittingSize
-        var origin = CGPoint(x: rect.midX - size.width / 2, y: rect.minY - size.height - 8)
-        if origin.y < screen.frame.minY { origin.y = rect.minY + 8 }
-        return .overlay(CGRect(origin: origin, size: size), clickThrough: false, content: view)
+        .hosting(ScrollControls(state: state), clickThrough: false) { [rect, screen] size in
+            var origin = CGPoint(x: rect.midX - size.width / 2, y: rect.minY - size.height - 8)
+            if origin.y < screen.frame.minY { origin.y = rect.minY + 8 }
+            return origin
+        }
     }
 }
 
@@ -76,8 +74,6 @@ final class ScrollingCapture {
 
 private struct ScrollControls: View {
     let state: ScrollState
-    let done: () -> Void
-    let cancel: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
@@ -85,8 +81,8 @@ private struct ScrollControls: View {
             Text(state.pixelHeight == 0 ? "Scroll down slowly" : "\(state.pixelHeight) px")
                 .monospacedDigit()
                 .frame(minWidth: 120, alignment: .leading)
-            Button("Cancel", action: cancel).buttonStyle(.glass)
-            Button("Done", action: done).buttonStyle(.glassProminent)
+            Button("Cancel") { state.outcome = .cancelled }.buttonStyle(.glass)
+            Button("Done") { state.outcome = .done }.buttonStyle(.glassProminent)
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .glassEffect(.regular, in: .capsule)

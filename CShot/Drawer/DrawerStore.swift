@@ -1,6 +1,7 @@
 import AppKit
+import UniformTypeIdentifiers
 
-struct DrawerItem: Codable, Identifiable, Hashable {
+nonisolated struct DrawerItem: Codable, Identifiable, Hashable, Sendable {
     var id = UUID()
     let url: URL
     let isVideo: Bool
@@ -11,15 +12,14 @@ struct DrawerItem: Codable, Identifiable, Hashable {
 @Observable
 final class DrawerStore {
     private(set) var items: [DrawerItem] = []
-    @ObservationIgnored var onChange: (() -> Void)?
-    @ObservationIgnored var onOpen: ((DrawerItem) -> Void)?
-    @ObservationIgnored var onPin: ((DrawerItem) -> Void)?
 
     @ObservationIgnored private let saveURL: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appending(path: "drawer.json")
     }()
+    /// Serial, so saves land in order, and off the main thread.
+    @ObservationIgnored private let io = DispatchQueue(label: "cshot.drawer.save", qos: .utility)
 
     init() {
         if let data = try? Data(contentsOf: saveURL),
@@ -28,15 +28,19 @@ final class DrawerStore {
         }
     }
 
-    func add(_ url: URL, isVideo: Bool) {
+    /// Adds a capture at the top, or moves it there if it's already listed (e.g. after editing).
+    /// The fresh item identity also makes its thumbnail reload.
+    func add(_ url: URL) {
+        let isVideo = UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) ?? false
+        items.removeAll { $0.url == url }
         items.insert(DrawerItem(url: url, isVideo: isVideo), at: 0)
-        changed()
+        save()
     }
 
     /// Removes from the drawer; the file stays on disk.
     func remove(_ item: DrawerItem) {
         items.removeAll { $0.id == item.id }
-        changed()
+        save()
     }
 
     func trash(_ item: DrawerItem) {
@@ -44,19 +48,15 @@ final class DrawerStore {
         remove(item)
     }
 
-    /// Gives items for `url` a new identity so their thumbnails reload after the file changed.
-    func refresh(_ url: URL) {
-        for i in items.indices where items[i].url == url { items[i].id = UUID() }
-        changed()
-    }
-
     func clear() {
         items.removeAll()
-        changed()
+        save()
     }
 
-    private func changed() {
-        if let data = try? JSONEncoder().encode(items) { try? data.write(to: saveURL, options: .atomic) }
-        onChange?()
+    private func save() {
+        let items = items, url = saveURL
+        io.async {
+            if let data = try? JSONEncoder().encode(items) { try? data.write(to: url, options: .atomic) }
+        }
     }
 }

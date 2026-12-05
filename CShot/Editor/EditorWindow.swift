@@ -12,7 +12,7 @@ final class EditorWindows {
     func open(_ url: URL) {
         windows.show(url) {
             guard let model = EditorModel(url: url) else { return nil }
-            let screen = NSScreen.main?.visibleFrame ?? .init(x: 0, y: 0, width: 1440, height: 900)
+            let screen = NSScreen.underMouse?.visibleFrame ?? .init(x: 0, y: 0, width: 1440, height: 900)
             let pt = CGSize(width: model.imageSize.width / model.scale, height: model.imageSize.height / model.scale)
             let size = CGSize(width: min(max(pt.width + 60, 760), screen.width * 0.85),
                               height: min(max(pt.height + 110, 480), screen.height * 0.85))

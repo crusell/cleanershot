@@ -4,15 +4,17 @@ import ImageIO
 
 struct DrawerView: View {
     let store: DrawerStore
+    let open: (DrawerItem) -> Void
+    let pin: (DrawerItem) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GlassEffectContainer(spacing: 10) {
             VStack(spacing: 8) {
                 ScrollView {
-                    VStack(spacing: 10) {
+                    LazyVStack(spacing: 10) {
                         ForEach(store.items) {
-                            DrawerCard(item: $0, store: store).transition(cardTransition)
+                            DrawerCard(item: $0, store: store, open: open, pin: pin).transition(cardTransition)
                         }
                     }
                     .padding(.vertical, 2)
@@ -40,9 +42,19 @@ struct DrawerView: View {
     }
 }
 
+private struct CardAction: Identifiable {
+    let title: String
+    let symbol: String
+    var destructive = false
+    let run: () -> Void
+    var id: String { title }
+}
+
 private struct DrawerCard: View {
     let item: DrawerItem
     let store: DrawerStore
+    let open: (DrawerItem) -> Void
+    let pin: (DrawerItem) -> Void
     @State private var thumbnail: NSImage?
     @State private var hovering = false
 
@@ -68,29 +80,39 @@ private struct DrawerCard: View {
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
         .contextMenu {
-            Button(item.isVideo ? "Trim & Export…" : "Annotate…") { store.onOpen?(item) }
-            if !item.isVideo { Button("Pin to Screen") { store.onPin?(item) } }
-            Button("Copy") { copy() }
-            Button("Open With Default App") { NSWorkspace.shared.open(item.url) }
-            Button("Show in Finder") { reveal() }
+            ForEach(cardActions) { a in
+                Button(a.title, role: a.destructive ? .destructive : nil, action: a.run)
+            }
             Divider()
+            Button("Open With Default App") { NSWorkspace.shared.open(item.url) }
             Button("Remove from Drawer") { store.remove(item) }
-            Button("Move to Trash", role: .destructive) { store.trash(item) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.isVideo ? "Screen recording" : "Screenshot")
         .accessibilityValue(item.date.formatted(date: .abbreviated, time: .shortened))
         .accessibilityAddTraits(.isImage)
-        .accessibilityAction(named: item.isVideo ? "Trim and Export" : "Annotate") { store.onOpen?(item) }
-        .accessibilityAction(named: "Copy") { copy() }
-        .accessibilityAction(named: "Show in Finder") { reveal() }
-        .accessibilityAction(named: "Remove from Drawer") { store.remove(item) }
-        .accessibilityAction(named: "Move to Trash") { store.trash(item) }
+        .accessibilityActions {
+            ForEach(cardActions) { a in Button(a.title, action: a.run) }
+            Button("Remove from Drawer") { store.remove(item) }
+        }
         .task(id: item.id) { thumbnail = await Thumbnail.load(item) }
     }
 
-    private func copy() { Library.copyToPasteboard(item.url, isVideo: item.isVideo) }
-    private func reveal() { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+    /// The card's actions, shared by the hover toolbar, context menu and VoiceOver.
+    private var cardActions: [CardAction] {
+        var list = [
+            CardAction(title: item.isVideo ? "Trim & Export" : "Annotate", symbol: item.isVideo ? "scissors" : "pencil.tip") {
+                open(item)
+            },
+            CardAction(title: "Copy", symbol: "doc.on.doc") { Task { await Library.copy(item.url, isVideo: item.isVideo) } },
+        ]
+        if !item.isVideo { list.append(CardAction(title: "Pin to Screen", symbol: "pin") { pin(item) }) }
+        list.append(CardAction(title: "Show in Finder", symbol: "folder") {
+            NSWorkspace.shared.activateFileViewerSelecting([item.url])
+        })
+        list.append(CardAction(title: "Move to Trash", symbol: "trash", destructive: true) { store.trash(item) })
+        return list
+    }
 
     private var thumbnailLayer: some View {
         ZStack {
@@ -102,7 +124,7 @@ private struct DrawerCard: View {
         }
         .frame(width: 200, height: 125)
         .contentShape(.rect)
-        .onTapGesture(count: 2) { store.onOpen?(item) }
+        .onTapGesture(count: 2) { open(item) }
         .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() } preview: {
             if let thumbnail {
                 Image(nsImage: thumbnail).resizable().scaledToFit().frame(width: 160).clipShape(.rect(cornerRadius: 8))
@@ -117,12 +139,7 @@ private struct DrawerCard: View {
             LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
                 .allowsHitTesting(false)
             HStack(spacing: 6) {
-                CardIconButton(symbol: item.isVideo ? "scissors" : "pencil.tip",
-                               title: item.isVideo ? "Trim & Export" : "Annotate") { store.onOpen?(item) }
-                CardIconButton(symbol: "doc.on.doc", title: "Copy", action: copy)
-                if !item.isVideo { CardIconButton(symbol: "pin", title: "Pin to Screen") { store.onPin?(item) } }
-                CardIconButton(symbol: "folder", title: "Show in Finder", action: reveal)
-                CardIconButton(symbol: "trash", title: "Move to Trash") { store.trash(item) }
+                ForEach(cardActions) { CardIconButton(symbol: $0.symbol, title: $0.title, action: $0.run) }
             }
             .frame(maxHeight: .infinity, alignment: .bottom)
             .padding(.bottom, 7)
@@ -174,23 +191,23 @@ private struct CardIconButton: View {
 }
 
 enum Thumbnail {
-    /// Downsampled thumbnail, decoded off the main thread.
-    nonisolated static func load(_ item: DrawerItem) async -> NSImage? {
-        let cg: CGImage?
+    /// Downsampled thumbnail (decoded at reduced size), off the main thread.
+    static func load(_ item: DrawerItem) async -> NSImage? {
+        await decode(item).map { NSImage(cgImage: $0, size: .zero) }
+    }
+
+    @concurrent
+    private nonisolated static func decode(_ item: DrawerItem) async -> CGImage? {
         if item.isVideo {
             let gen = AVAssetImageGenerator(asset: AVURLAsset(url: item.url))
             gen.appliesPreferredTrackTransform = true
             gen.maximumSize = CGSize(width: 400, height: 400)
-            cg = try? await gen.image(at: .zero).image
-        } else {
-            cg = await Task.detached {
-                guard let src = CGImageSourceCreateWithURL(item.url as CFURL, nil) else { return nil }
-                return CGImageSourceCreateThumbnailAtIndex(src, 0, [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 400,
-                ] as CFDictionary)
-            }.value
+            return try? await gen.image(at: .zero).image
         }
-        return cg.map { NSImage(cgImage: $0, size: .zero) }
+        guard let src = CGImageSourceCreateWithURL(item.url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(src, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 400,
+        ] as CFDictionary)
     }
 }

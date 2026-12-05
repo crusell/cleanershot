@@ -3,11 +3,12 @@ import UniformTypeIdentifiers
 @preconcurrency import ScreenCaptureKit
 
 enum CaptureError: LocalizedError {
-    case noDisplay, writeFailed
+    case noDisplay, writeFailed, microphoneDenied
     var errorDescription: String? {
         switch self {
         case .noDisplay: "Could not find the display to capture."
         case .writeFailed: "Could not write the capture to disk."
+        case .microphoneDenied: "CShot doesn't have access to the microphone."
         }
     }
 }
@@ -48,6 +49,23 @@ enum Capture {
         return SCContentFilter(display: display, excludingWindows: excluded)
     }
 
+    /// Filter + configuration for capturing `rect` (Cocoa global coordinates) on `screen` at native resolution.
+    /// Shared by screenshots and recordings; callers add their own extras (cursor, audio, frame rate).
+    static func setup(_ rect: CGRect, on screen: NSScreen, including: Set<CGWindowID> = [], hidingDesktopIcons: Bool,
+                      onScreenOnly: Bool = true) async throws -> (SCContentFilter, SCStreamConfiguration) {
+        let content = try await shareableContent(onScreenOnly: onScreenOnly)
+        let filter = filter(try display(for: screen, in: content), content, including: including,
+                            hidingDesktopIcons: hidingDesktopIcons)
+        let scale = screen.backingScaleFactor
+        let config = SCStreamConfiguration()
+        config.sourceRect = Geometry.displayLocalRect(rect, screenFrame: screen.frame)
+        config.width = Int((rect.width * scale).rounded())
+        config.height = Int((rect.height * scale).rounded())
+        config.captureResolution = .best
+        config.colorSpaceName = CGColorSpace.displayP3
+        return (filter, config)
+    }
+
     /// Captures `rect` (Cocoa global coordinates) on `screen` at native pixel resolution.
     static func area(_ rect: CGRect, on screen: NSScreen, hidingDesktopIcons: Bool) async throws -> CGImage {
         try await AreaCapturer(rect: rect, screen: screen, hidingDesktopIcons: hidingDesktopIcons).capture()
@@ -74,16 +92,8 @@ struct AreaCapturer {
     let config: SCStreamConfiguration
 
     init(rect: CGRect, screen: NSScreen, hidingDesktopIcons: Bool) async throws {
-        let content = try await Capture.shareableContent()
-        filter = Capture.filter(try Capture.display(for: screen, in: content), content, hidingDesktopIcons: hidingDesktopIcons)
-        let scale = screen.backingScaleFactor
-        config = SCStreamConfiguration()
-        config.sourceRect = Geometry.displayLocalRect(rect, screenFrame: screen.frame)
-        config.width = Int((rect.width * scale).rounded())
-        config.height = Int((rect.height * scale).rounded())
+        (filter, config) = try await Capture.setup(rect, on: screen, hidingDesktopIcons: hidingDesktopIcons)
         config.showsCursor = false
-        config.captureResolution = .best
-        config.colorSpaceName = CGColorSpace.displayP3
     }
 
     func capture() async throws -> CGImage {
@@ -112,20 +122,19 @@ enum Library {
     }
 
     /// Encodes a PNG off the main thread, tagged with Retina DPI so it opens at point size.
+    @concurrent
     nonisolated static func encodePNG(_ image: CGImage, scale: CGFloat) async throws -> Data {
-        try await Task.detached(priority: .userInitiated) {
-            let data = NSMutableData()
-            guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
-            else { throw CaptureError.writeFailed }
-            let dpi = 72 * scale
-            CGImageDestinationAddImage(dest, image, [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi] as CFDictionary)
-            guard CGImageDestinationFinalize(dest) else { throw CaptureError.writeFailed }
-            return data as Data
-        }.value
+        let data = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
+        else { throw CaptureError.writeFailed }
+        let dpi = 72 * scale
+        CGImageDestinationAddImage(dest, image, [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi] as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else { throw CaptureError.writeFailed }
+        return data as Data
     }
 
-    /// Encodes and writes a PNG; returns the data so callers can reuse it (clipboard) without re-reading the file.
-    @discardableResult
+    /// Encodes and writes a PNG off the main thread; returns the data so callers can reuse it (clipboard).
+    @discardableResult @concurrent
     nonisolated static func writePNG(_ image: CGImage, scale: CGFloat, to url: URL) async throws -> Data {
         let data = try await encodePNG(image, scale: scale)
         try data.write(to: url, options: .atomic)
@@ -141,13 +150,21 @@ enum Library {
         return (image, dpi > 0 ? dpi / 72 : 1)
     }
 
-    /// Copies a capture file; for screenshots also its PNG data (pass `png` to avoid re-reading the file).
-    static func copyToPasteboard(_ url: URL, isVideo: Bool, png: Data? = nil) {
+    /// Puts a capture file on the clipboard, plus its PNG data for apps that paste images.
+    static func copyToPasteboard(_ url: URL, png: Data?) {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.writeObjects([url as NSURL])
-        if !isVideo, let data = png ?? (try? Data(contentsOf: url)) { pb.setData(data, forType: .png) }
+        if let png { pb.setData(png, forType: .png) }
     }
+
+    /// Copies a capture from disk, reading screenshot data off the main thread.
+    static func copy(_ url: URL, isVideo: Bool) async {
+        copyToPasteboard(url, png: isVideo ? nil : await readFile(url))
+    }
+
+    @concurrent
+    private nonisolated static func readFile(_ url: URL) async -> Data? { try? Data(contentsOf: url) }
 
     static func copyPNG(_ data: Data) {
         NSPasteboard.general.clearContents()

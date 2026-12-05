@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 @preconcurrency import ScreenCaptureKit
 
 enum SelectionResult {
@@ -112,7 +113,7 @@ final class SelectionOverlay {
             if let hovered { finish(.window(hovered.window)) }
         case .area:
             guard let start = dragStart,
-                  let screen = NSScreen.screens.first(where: { $0.frame.contains(start) }) ?? NSScreen.main else { return }
+                  let screen = NSScreen.containing(start) else { return }
             let rect = (selection ?? .zero).intersection(screen.frame)
             dragStart = nil
             finish(.area(rect.width < 4 || rect.height < 4 ? screen.frame : rect, screen))
@@ -120,9 +121,9 @@ final class SelectionOverlay {
     }
 
     func keyDown(_ keyCode: UInt16) {
-        switch keyCode {
-        case 53: finish(nil)                                     // Esc
-        case 49 where allowWindow && dragStart == nil:          // Space
+        switch Int(keyCode) {
+        case kVK_Escape: finish(nil)
+        case kVK_Space where allowWindow && dragStart == nil:
             mode = mode == .area ? .window : .area
             hovered = nil
             mouseMoved()

@@ -11,8 +11,9 @@ protocol RecordingOverlay: AnyObject {
 /// Screen recording to HEVC .mov via SCRecordingOutput.
 @Observable
 final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
-    private(set) var isRecording = false
+    /// Seconds since the recording started; nil while idle.
     private(set) var elapsed: Duration?
+    var isRecording: Bool { elapsed != nil }
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored var onFinish: ((URL) -> Void)?
     @ObservationIgnored var onError: ((Error) -> Void)?
@@ -36,18 +37,12 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
     }
 
     private func begin(rect: CGRect, screen: NSScreen, systemAudio: Bool, microphone: Bool, hidingDesktopIcons: Bool) async throws {
-        if microphone, !(await AVCaptureDevice.requestAccess(for: .audio)) {
-            throw NSError(domain: "CShot", code: 1, userInfo: [NSLocalizedDescriptionKey: "Microphone access was denied."])
-        }
+        if microphone, !(await AVCaptureDevice.requestAccess(for: .audio)) { throw CaptureError.microphoneDenied }
         // Overlays were just created and may not be composited yet; list all windows so they're found.
-        let content = try await Capture.shareableContent(onScreenOnly: overlays.isEmpty)
-        let filter = Capture.filter(try Capture.display(for: screen, in: content), content,
-                                    including: Set(overlays.map(\.windowID)), hidingDesktopIcons: hidingDesktopIcons)
+        let (filter, config) = try await Capture.setup(rect, on: screen, including: Set(overlays.map(\.windowID)),
+                                                       hidingDesktopIcons: hidingDesktopIcons, onScreenOnly: overlays.isEmpty)
         let scale = screen.backingScaleFactor
-
-        let config = SCStreamConfiguration()
-        config.sourceRect = Geometry.displayLocalRect(rect, screenFrame: screen.frame)
-        config.width = Geometry.evenPixels(rect.width, scale: scale)
+        config.width = Geometry.evenPixels(rect.width, scale: scale)    // HEVC needs even sizes
         config.height = Geometry.evenPixels(rect.height, scale: scale)
         config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
         config.showsCursor = true
@@ -67,17 +62,12 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
 
         self.stream = stream
         self.url = url
-        isRecording = true
         let frame = NSPanel.regionFrame(around: rect, color: .systemRed)   // CShot's own, so not recorded
         frame.orderFrontRegardless()
         self.frame = frame
         let began = Date.now
         elapsed = .zero
-        let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.elapsed = .seconds(Int(Date.now.timeIntervalSince(began))) }
-        }
-        RunLoop.main.add(t, forMode: .common)   // keeps ticking while the menu is open
-        ticker = t
+        ticker = .onMain(every: 1) { [weak self] in self?.elapsed = .seconds(Int(Date.now.timeIntervalSince(began))) }
     }
 
     func stop() async {
@@ -94,7 +84,6 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
         ticker = nil
         elapsed = nil
         stream = nil
-        isRecording = false
     }
 
     // MARK: Delegates (called off the main thread)

@@ -83,6 +83,12 @@ nonisolated enum Stitcher {
 
     /// The bottom `rows` rows of a frame: the part revealed by scrolling.
     static func bottomStrip(of image: CGImage, rows: Int) -> CGImage? {
-        image.cropping(to: CGRect(x: 0, y: image.height - rows, width: image.width, height: rows))
+        // Redraw into its own bitmap: a plain crop would keep the whole frame alive.
+        guard let ctx = CGContext(data: nil, width: image.width, height: rows, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { return nil }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return ctx.makeImage()
     }
 }

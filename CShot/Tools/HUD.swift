@@ -8,12 +8,12 @@ enum HUD {
 
     static func toast(_ text: String, symbol: String = "checkmark.circle.fill") {
         toastPanel?.orderOut(nil)
-        let panel = makePanel(NSHostingView(rootView:
+        let panel = NSPanel.hosting(
             Label(text, systemImage: symbol)
                 .font(.callout.weight(.medium))
                 .padding(.horizontal, 16).padding(.vertical, 10)
                 .glassEffect(.regular, in: .capsule)
-                .padding(10)))
+                .padding(10))
         place(panel, yFraction: 0.12)
         toastPanel = panel
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
@@ -24,7 +24,7 @@ enum HUD {
     /// Shows a big countdown in the middle of `screen`; returns false if cancelled with Esc.
     static func countdown(_ seconds: Int, on screen: NSScreen?) async -> Bool {
         let state = CountdownState(remaining: seconds)
-        let panel = makePanel(NSHostingView(rootView: CountdownView(state: state)))
+        let panel = NSPanel.hosting(CountdownView(state: state))
         place(panel, on: screen, yFraction: 0.5)
         var cancelled = false
         let monitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { if Int($0.keyCode) == kVK_Escape { cancelled = true } }
@@ -35,10 +35,6 @@ enum HUD {
             state.remaining -= 1
         }
         return true
-    }
-
-    private static func makePanel(_ view: NSView) -> NSPanel {
-        .overlay(CGRect(origin: .zero, size: view.fittingSize), content: view)
     }
 
     private static func place(_ panel: NSPanel, on screen: NSScreen? = nil, yFraction: CGFloat) {

@@ -6,20 +6,19 @@ final class AppModel {
     let store = DrawerStore()
     let recorder = Recorder()
     @ObservationIgnored private let settings = Settings.shared
-    @ObservationIgnored private lazy var drawer = DrawerPanel(store: store)
+    @ObservationIgnored private lazy var drawer = DrawerPanel(store: store, open: { [weak self] in self?.open($0) },
+                                                              pin: { PinWindows.shared.pin($0.url) })
     @ObservationIgnored private var lastArea: (rect: CGRect, display: CGDirectDisplayID)?
     @ObservationIgnored private var isScrolling = false
 
     init() {
-        store.onChange = { [weak self] in self?.drawer.refresh() }
-        store.onOpen = { [weak self] in self?.open($0) }
-        store.onPin = { PinWindows.shared.pin($0.url) }
-        recorder.onFinish = { [weak self] url in self?.added(url, isVideo: true) }
+        recorder.onFinish = { [weak self] in self?.added($0) }
         recorder.onError = { [weak self] in self?.show($0) }
         EditorWindows.shared.onSaved = { [weak self] url in self?.editorSaved(url) }
-        VideoEditors.shared.onExported = { [weak self] url, isVideo in self?.added(url, isVideo: isVideo) }
-        settings.onShortcutsChanged = { [weak self] in self?.registerHotKeys() }
-        registerHotKeys()
+        VideoEditors.shared.onExported = { [weak self] in self?.added($0) }
+        Task { [weak self] in
+            for await _ in Observations({ Settings.shared.shortcuts }) { self?.registerHotKeys() }
+        }
         DispatchQueue.main.async { [self] in
             if OnboardingWindow.shared.shouldShowAtLaunch { showGuide() }
         }
@@ -113,8 +112,8 @@ final class AppModel {
     private func save(_ image: CGImage, scale: CGFloat) async throws {
         let url = Library.newURL(ext: "png")
         let png = try await Library.writePNG(image, scale: scale, to: url)
-        if settings.autoCopy { Library.copyToPasteboard(url, isVideo: false, png: png) }
-        added(url, isVideo: false)
+        if settings.autoCopy { Library.copyToPasteboard(url, png: png) }
+        added(url)
         if settings.openEditorAfterCapture { EditorWindows.shared.open(url) }
     }
 
@@ -154,14 +153,13 @@ final class AppModel {
 
     /// After saving in the editor: refresh the card, show the drawer and shrink the editor into it.
     private func editorSaved(_ url: URL) {
-        if !store.items.contains(where: { $0.url == url }) { store.add(url, isVideo: false) }
-        store.refresh(url)
+        store.add(url)
         drawer.show()
         EditorWindows.shared.close(url, into: drawer.isVisible ? drawer.frame : nil)
     }
 
-    private func added(_ url: URL, isVideo: Bool) {
-        store.add(url, isVideo: isVideo)
+    private func added(_ url: URL) {
+        store.add(url)
         if settings.showDrawerAfterCapture { drawer.show() }
     }
 
@@ -175,7 +173,13 @@ final class AppModel {
             alert.addButton(withTitle: "Open Settings")
             alert.addButton(withTitle: "Cancel")
         }
+        let micDenied = error as? CaptureError == .microphoneDenied
+        if micDenied {
+            alert.addButton(withTitle: "Open Settings")
+            alert.addButton(withTitle: "Cancel")
+        }
         NSApp.activate()
-        if alert.runModal() == .alertFirstButtonReturn, denied { SystemSettings.open(.screenRecording) }
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        if denied { SystemSettings.open(.screenRecording) } else if micDenied { SystemSettings.open(.microphone) }
     }
 }

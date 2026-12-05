@@ -63,7 +63,7 @@ private struct PinView: View {
             .onHover { hovering = $0 }
             .onTapGesture(count: 2, perform: close)
             .contextMenu {
-                Button("Copy") { Library.copyToPasteboard(url, isVideo: false) }
+                Button("Copy") { Task { await Library.copy(url, isVideo: false) } }
                 Button("Close", action: close)
             }
             .accessibilityLabel("Pinned screenshot")

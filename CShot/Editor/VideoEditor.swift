@@ -6,15 +6,11 @@ import UniformTypeIdentifiers
 final class VideoEditors {
     static let shared = VideoEditors()
     private let windows = FileWindows()
-    var onExported: ((URL, Bool) -> Void)?   // (url, isVideo)
-
-    private init() {
-        windows.onClose = { ($0.contentViewController as? VideoEditorController)?.player.pause() }
-    }
+    var onExported: ((URL) -> Void)?
 
     func open(_ url: URL) {
         windows.show(url) {
-            let vc = VideoEditorController(url: url) { [weak self] out, isVideo in self?.onExported?(out, isVideo) }
+            let vc = VideoEditorController(url: url) { [weak self] in self?.onExported?($0) }
             let w = NSWindow(contentViewController: vc)
             w.styleMask = [.titled, .closable, .resizable, .miniaturizable]
             w.setContentSize(CGSize(width: 900, height: 600))
@@ -25,19 +21,24 @@ final class VideoEditors {
 
 private final class VideoEditorController: NSViewController {
     let url: URL
-    let player: AVPlayer
+    private let player: AVPlayer
     private let playerView = AVPlayerView()
-    private let onExported: (URL, Bool) -> Void
+    private let onExported: (URL) -> Void
     private let status = NSTextField(labelWithString: "")
     private var buttons: [NSButton] = []
 
-    init(url: URL, onExported: @escaping (URL, Bool) -> Void) {
+    init(url: URL, onExported: @escaping (URL) -> Void) {
         self.url = url
         self.player = AVPlayer(url: url)
         self.onExported = onExported
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    override func viewWillDisappear() {
+        super.viewWillDisappear()
+        player.pause()
+    }
 
     override func loadView() {
         playerView.player = player
@@ -93,7 +94,7 @@ private final class VideoEditorController: NSViewController {
             session.timeRange = await range()
             let out = Library.newURL(ext: ext)
             try await session.export(to: out, as: type)
-            return (out, true)
+            return out
         }
     }
 
@@ -101,19 +102,19 @@ private final class VideoEditorController: NSViewController {
         run("Making GIF…") { [self] in
             let r = await range()
             let out = Library.newURL(ext: "gif")
-            try await GIFMaker.make(from: AVURLAsset(url: url), range: r, to: out)
-            return (out, false)
+            try await GIFMaker.make(from: url, range: r, to: out)
+            return out
         }
     }
 
-    private func run(_ message: String, _ work: @escaping () async throws -> (URL, Bool)) {
+    private func run(_ message: String, _ work: @escaping () async throws -> URL) {
         status.stringValue = message
         buttons.forEach { $0.isEnabled = false }
         Task {
             do {
-                let (out, isVideo) = try await work()
+                let out = try await work()
                 status.stringValue = "Saved \(out.lastPathComponent)"
-                onExported(out, isVideo)
+                onExported(out)
             } catch {
                 status.stringValue = error.localizedDescription
             }
@@ -124,8 +125,9 @@ private final class VideoEditorController: NSViewController {
 
 enum GIFMaker {
     /// 15 fps, max 960 px wide, looping.
-    nonisolated static func make(from asset: AVAsset, range: CMTimeRange, to url: URL, fps: Int = 15) async throws {
-        let gen = AVAssetImageGenerator(asset: asset)
+    @concurrent
+    nonisolated static func make(from source: URL, range: CMTimeRange, to url: URL, fps: Int = 15) async throws {
+        let gen = AVAssetImageGenerator(asset: AVURLAsset(url: source))
         gen.appliesPreferredTrackTransform = true
         gen.maximumSize = CGSize(width: 960, height: 960)
         let tol = CMTime(value: 1, timescale: CMTimeScale(fps * 2))
