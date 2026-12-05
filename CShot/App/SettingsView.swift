@@ -74,6 +74,7 @@ struct SettingsView: View {
                     LabeledContent("Links open on") {
                         Text(endpoint.host() ?? endpoint.absoluteString).textSelection(.enabled)
                     }
+                    ShareLiveStatusView(host: endpoint.host() ?? endpoint.absoluteString)
                     LabeledContent("Other Macs") {
                         Button("Copy Setup Code") {
                             if let code = account.setupCode {

@@ -180,21 +180,7 @@ private struct SharingSetupView: View {
         Card(number: nil, title: "Sharing is ready", detail: "Use Copy Link on a capture in the drawer. Links open on \(url.host() ?? url.absoluteString).") {
             Image(systemName: "checkmark.circle.fill").font(.title).foregroundStyle(.green)
         } extra: {
-            if setup.notLiveYet {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("\(url.host() ?? "Your address") isn't reachable from this Mac yet", systemImage: "clock.badge.exclamationmark")
-                        .font(.callout.weight(.semibold)).foregroundStyle(.orange)
-                    Text("That's normal for a new address. Its DNS record and certificate have to spread across the internet, which usually takes a few minutes and occasionally up to an hour. Sharing is saved; Copy Link starts working as soon as the address is live.")
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    HStack {
-                        Button("Check Again") { Task { await setup.checkAgain() } }.buttonStyle(.glass).disabled(setup.checking)
-                        if setup.checking { ProgressView().controlSize(.small) }
-                    }
-                }
-            } else {
-                Label("\(url.host() ?? "Your address") is live", systemImage: "checkmark.seal.fill")
-                    .font(.callout).foregroundStyle(.green)
-            }
+            ShareLiveStatusView(host: url.host() ?? url.absoluteString)
             Text("You can delete the API token in Cloudflare now; CShot doesn't need it again. Choose how long links last in Settings › Sharing.")
                 .font(.callout).foregroundStyle(.secondary)
         }
@@ -276,6 +262,7 @@ private struct StepIcon: View {
         case .running: ProgressView().controlSize(.small).frame(width: 16)
         case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
         case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+        case .stillWaiting: Image(systemName: "clock.fill").foregroundStyle(.orange)
         }
     }
 }

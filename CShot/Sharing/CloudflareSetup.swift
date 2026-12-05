@@ -125,7 +125,7 @@ struct CloudflareAPI {
 @Observable
 final class SharingSetup {
     enum Phase: Equatable { case token, choose, replaceExisting, deploying, done(URL), failed(String) }
-    enum StepState { case pending, running, done, failed }
+    enum StepState { case pending, running, done, failed, stillWaiting }
 
     static let workerName = "cshot-share"
     static let bucketName = "cshot-share"
@@ -160,9 +160,6 @@ final class SharingSetup {
     var stepStates = Array(repeating: StepState.pending, count: steps.count)
     /// Seconds left while waiting for the new address to answer; nil when not waiting.
     var waitLeft: Int?
-    /// True when setup finished but the address didn't answer yet (DNS still propagating).
-    var notLiveYet = false
-    var checking = false
     var code = ""
 
     var zonesForAccount: [CloudflareAPI.Zone] { zones.filter { $0.account.id == account?.id } }
@@ -220,7 +217,6 @@ final class SharingSetup {
         }
         let uploadToken = Self.randomToken()
         stepStates = stepStates.map { _ in .pending }
-        notLiveYet = false
         phase = .deploying
         var step = 0
         func run<T>(_ work: () async throws -> T) async throws -> T {
@@ -258,21 +254,13 @@ final class SharingSetup {
                 if !live { try? await Task.sleep(for: .seconds(1)) }
             }
             waitLeft = nil
-            stepStates[step] = live ? .done : .failed
-            notLiveYet = !live
+            stepStates[step] = live ? .done : .stillWaiting   // not an error: DNS is still spreading
             try ShareAccount.shared.connect(endpoint: endpoint, token: uploadToken)
             token = ""   // the Cloudflare token isn't needed any more
             phase = .done(endpoint)
         } catch {
             phase = .failed(error.localizedDescription)
         }
-    }
-
-    /// After a setup that finished before DNS was ready: try the address again.
-    func checkAgain() async {
-        checking = true
-        defer { checking = false }
-        if await ShareAccount.shared.isReachable() { notLiveYet = false }
     }
 
     private static func randomToken() -> String {

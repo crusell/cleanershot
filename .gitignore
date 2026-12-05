@@ -3,3 +3,4 @@ build/
 CShot.xcodeproj/
 .DS_Store
 xcuserdata/
+.claude/launch.json

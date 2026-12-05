@@ -120,7 +120,7 @@ enum ShareError: LocalizedError {
         case .notConfigured: "Sharing isn't set up yet."
         case .unauthorized: "Your share Worker rejected CShot's token. Run the sharing setup again."
         case .notLiveYet(let host):
-            "\(host) isn't reachable from this Mac yet. A new sharing address needs its DNS record and certificate to spread across the internet, which usually takes a few minutes and occasionally up to an hour. Try again shortly."
+            "\(host) isn't reachable from this Mac yet. A new sharing address needs its DNS record and certificate to spread across the internet, which usually takes a few minutes and occasionally up to an hour. Settings › Sharing shows when it's live and can help clear this Mac's DNS cache."
         case .badCode: "That isn't a CShot setup code. Copy it again from Settings › Sharing on the other Mac."
         case .tooLarge: "This file is too large for your Cloudflare plan (100 MB on Free)."
         case .server(let code): "The share Worker returned an error (HTTP \(code))."
