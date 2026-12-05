@@ -16,4 +16,5 @@ Releases are signed with Developer ID, notarized and built on a maintainer's Mac
 1. Bump `MARKETING_VERSION` (and `CURRENT_PROJECT_VERSION`) in `project.yml`, then merge to `main`.
 2. `scripts/release.sh` builds a universal app, checks the signature, notarizes and staples the app and the DMG, and writes `build/release/CShot-<version>.dmg` and `.zip`.
    Use `--no-notarize` for a quick local signing check.
-3. Tag `v<version>`, push the tag, and attach the DMG and zip to the GitHub release.
+3. Tag `v<version>`, push the tag, and attach all four files (versioned and unversioned DMG/zip) to the GitHub release.
+   The unversioned `CShot.dmg` keeps `https://github.com/crusell/cshot/releases/latest/download/CShot.dmg` pointing at the newest release.

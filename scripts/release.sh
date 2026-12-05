@@ -45,4 +45,7 @@ if [[ $notarize != --no-notarize ]]; then
   xcrun stapler staple "$OUT/CShot-$version.dmg"
   spctl -a -vv -t install "$OUT/CShot-$version.dmg"
 fi
+# Stable names for the "latest" link: github.com/crusell/cshot/releases/latest/download/CShot.dmg
+cp "$OUT/CShot-$version.dmg" $OUT/CShot.dmg
+cp "$OUT/CShot-$version.zip" $OUT/CShot.zip
 ls -lh $OUT

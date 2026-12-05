@@ -71,7 +71,7 @@ While selecting: <kbd>Space</kbd> toggles area / window, <kbd>Esc</kbd> cancels.
 
 ## Install
 
-There's no signed release yet; build it from source (below). Notarized Developer ID builds will be published under [Releases](https://github.com/crusell/cshot/releases).
+**[Download CShot for macOS](https://github.com/crusell/cshot/releases/latest/download/CShot.dmg)** (notarized, universal, macOS 26+). Open the DMG and drag CShot to Applications. All versions are under [Releases](https://github.com/crusell/cshot/releases).
 
 On first launch a **welcome guide** walks you through permissions with live status. Click *Grant Access* for **Screen & System Audio Recording**, turn CShot on in System Settings, then click *Relaunch CShot*. The guide reopens at launch until that permission is on, and is always available from the menu (*Welcome Guide…*). The microphone and camera are only requested when you turn on *Record Microphone* or *Show Webcam*.
 
