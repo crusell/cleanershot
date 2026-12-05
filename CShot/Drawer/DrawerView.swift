@@ -47,6 +47,7 @@ private struct CardAction: Identifiable {
     var destructive = false
     /// Also shown as a button on the card (the toolbar fits five).
     var inToolbar = true
+    var beta = false
     let run: () -> Void
     var id: String { title }
 }
@@ -82,10 +83,11 @@ private struct DrawerCard: View {
         .contextMenu {
             ForEach(cardActions) { a in
                 Button(a.title, role: a.destructive ? .destructive : nil, action: a.run)
+                    .badge(a.beta ? Text("Beta") : nil)
             }
             Divider()
             if item.link != nil {
-                Button("Delete Shared Link") { actions.unshare(item) }
+                Button("Delete Shared Link") { actions.unshare(item) }.badge(Text("Beta"))
             }
             Button("Open With Default App") { NSWorkspace.shared.open(item.url) }
             Button("Remove from Drawer") { store.remove(item) }
@@ -109,7 +111,7 @@ private struct DrawerCard: View {
         var list = [
             CardAction(title: openTitle, symbol: openSymbol) { actions.open(item) },
             CardAction(title: "Copy", symbol: "doc.on.doc") { Task { await Library.copy(item.url, isVideo: item.isVideo) } },
-            CardAction(title: "Copy Link", symbol: "link") { actions.share(item) },
+            CardAction(title: "Copy Link", symbol: "link", beta: true) { actions.share(item) },
         ]
         if !item.isVideo { list.append(CardAction(title: "Pin to Screen", symbol: "pin") { actions.pin(item) }) }
         list.append(CardAction(title: "Show in Finder", symbol: "folder", inToolbar: item.isVideo) {
@@ -144,7 +146,7 @@ private struct DrawerCard: View {
             LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
                 .allowsHitTesting(false)
             HStack(spacing: 6) {
-                ForEach(cardActions.filter(\.inToolbar)) { CardIconButton(symbol: $0.symbol, title: $0.title, action: $0.run) }
+                ForEach(cardActions.filter(\.inToolbar)) { CardIconButton(symbol: $0.symbol, title: $0.beta ? "\($0.title) (Beta)" : $0.title, action: $0.run) }
             }
             .frame(maxHeight: .infinity, alignment: .bottom)
             .padding(.bottom, 7)
