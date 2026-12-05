@@ -22,6 +22,12 @@ final class SelectionOverlay {
     private(set) var cursor: CGPoint = NSEvent.mouseLocation
     private(set) var hovered: (window: SCWindow, rect: CGRect)?
 
+    var hintText: String {
+        let action = mode == .area ? "Drag to select · click for full screen" : "Click a window"
+        let toggle = allowWindow ? (mode == .area ? "   Space  Window" : "   Space  Area") : ""
+        return action + toggle + "   Esc  Cancel"
+    }
+
     var selection: CGRect? { dragStart.map { Geometry.rect(from: $0, to: cursor) } }
 
     private init(mode: Mode, allowWindow: Bool) {
@@ -171,40 +177,68 @@ private final class OverlayView: NSView {
         let highlight: CGRect? = overlay.mode == .area ? overlay.selection : overlay.hovered?.rect
         if let highlight {
             let r = local(highlight)
+            let radius: CGFloat = overlay.mode == .window ? 12 : 0   // approximates Tahoe window corners
+            let shape = NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius)
+            NSGraphicsContext.current?.compositingOperation = .copy
             NSColor.clear.setFill()
-            r.fill(using: .copy)
+            shape.fill()
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
             if overlay.mode == .window {
-                NSColor.controlAccentColor.withAlphaComponent(0.2).setFill()
-                r.fill()
+                NSColor.controlAccentColor.withAlphaComponent(0.18).setFill()
+                shape.fill()
+                NSColor.controlAccentColor.setStroke()
+                shape.lineWidth = 2
+                shape.stroke()
+            } else {
+                // Dark halo keeps the white edge visible on light content.
+                stroke(NSBezierPath(rect: r.insetBy(dx: -1.5, dy: -1.5)), .black.withAlphaComponent(0.35), 1)
+                stroke(NSBezierPath(rect: r.insetBy(dx: -0.5, dy: -0.5)), .white, 1)
+                drawLabel("\(Int(highlight.width)) × \(Int(highlight.height))", near: r)
             }
-            let border = NSBezierPath(rect: r.insetBy(dx: -0.5, dy: -0.5))
-            border.lineWidth = 1
-            (overlay.mode == .window ? NSColor.controlAccentColor : NSColor.white).setStroke()
-            border.stroke()
-            if overlay.mode == .area { drawLabel("\(Int(highlight.width)) × \(Int(highlight.height))", near: r) }
         } else if overlay.mode == .area {
             // Crosshair guides at the cursor.
             let c = local(CGRect(origin: overlay.cursor, size: .zero)).origin
-            NSColor.white.withAlphaComponent(0.6).setStroke()
             let guides = NSBezierPath()
             guides.move(to: CGPoint(x: c.x, y: bounds.minY)); guides.line(to: CGPoint(x: c.x, y: bounds.maxY))
             guides.move(to: CGPoint(x: bounds.minX, y: c.y)); guides.line(to: CGPoint(x: bounds.maxX, y: c.y))
-            guides.lineWidth = 0.5
-            guides.stroke()
+            stroke(guides, .black.withAlphaComponent(0.25), 1.5)
+            stroke(guides, .white.withAlphaComponent(0.7), 0.5)
+        }
+
+        if overlay.dragStart == nil, window?.frame.contains(overlay.cursor) == true {
+            drawHint(overlay.hintText)
         }
     }
 
-    private func drawLabel(_ text: String, near r: CGRect) {
+    private func stroke(_ path: NSBezierPath, _ color: NSColor, _ width: CGFloat) {
+        color.setStroke()
+        path.lineWidth = width
+        path.stroke()
+    }
+
+    private func pill(_ text: String, size: CGFloat, at origin: (CGSize) -> CGPoint) {
         let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
+            .font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .medium),
             .foregroundColor: NSColor.white,
         ]
-        let size = (text as NSString).size(withAttributes: attrs)
-        var box = CGRect(x: r.maxX - size.width - 12, y: r.minY - size.height - 10, width: size.width + 12, height: size.height + 6)
-        if box.minY < bounds.minY { box.origin.y = r.minY + 4 }
-        box.origin.x = max(bounds.minX + 4, box.origin.x)
+        let t = (text as NSString).size(withAttributes: attrs)
+        let boxSize = CGSize(width: t.width + 16, height: t.height + 8)
+        let box = CGRect(origin: origin(boxSize), size: boxSize)
         NSColor.black.withAlphaComponent(0.75).setFill()
-        NSBezierPath(roundedRect: box, xRadius: 5, yRadius: 5).fill()
-        (text as NSString).draw(at: CGPoint(x: box.minX + 6, y: box.minY + 3), withAttributes: attrs)
+        NSBezierPath(roundedRect: box, xRadius: box.height / 2, yRadius: box.height / 2).fill()
+        (text as NSString).draw(at: CGPoint(x: box.minX + 8, y: box.minY + 4), withAttributes: attrs)
+    }
+
+    private func drawLabel(_ text: String, near r: CGRect) {
+        pill(text, size: 12) { s in
+            var o = CGPoint(x: r.maxX - s.width, y: r.minY - s.height - 6)
+            if o.y < bounds.minY { o.y = r.minY + 6 }
+            o.x = max(bounds.minX + 4, o.x)
+            return o
+        }
+    }
+
+    private func drawHint(_ text: String) {
+        pill(text, size: 12) { s in CGPoint(x: bounds.midX - s.width / 2, y: bounds.minY + 48) }
     }
 }

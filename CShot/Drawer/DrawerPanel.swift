@@ -32,14 +32,23 @@ final class DrawerPanel {
     func toggle() { isVisible ? hide() : show() }
 
     /// Re-fits the panel after the item list changes.
+    /// Grows immediately; shrinks (or hides) after the removal animation so cards aren't clipped.
     func refresh() {
-        if store.items.isEmpty { hide() } else if isVisible { layout() }
+        guard isVisible else { return }
+        if targetHeight() >= panel.frame.height { return layout() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [self] in
+            if store.items.isEmpty { hide() } else if isVisible { layout() }
+        }
+    }
+
+    private var visibleFrame: CGRect { (NSScreen.main ?? NSScreen.screens[0]).visibleFrame }
+
+    private func targetHeight() -> CGFloat {
+        store.items.isEmpty ? 0 : min(CGFloat(store.items.count) * 143 + 60, visibleFrame.height - 24)
     }
 
     private func layout() {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
-        let vf = screen.visibleFrame
-        let height = min(CGFloat(store.items.count) * 143 + 60, vf.height - 24)
-        panel.setFrame(NSRect(x: vf.minX + 12, y: vf.minY + 12, width: 232, height: height), display: true)
+        let vf = visibleFrame
+        panel.setFrame(NSRect(x: vf.minX + 12, y: vf.minY + 12, width: 232, height: targetHeight()), display: true)
     }
 }

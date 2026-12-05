@@ -6,6 +6,8 @@ import AVFoundation
 @Observable
 final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
     private(set) var isRecording = false
+    private(set) var elapsed: Duration?
+    @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored var onFinish: ((URL) -> Void)?
     @ObservationIgnored var onError: ((Error) -> Void)?
 
@@ -45,6 +47,13 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
         self.url = url
         isRecording = true
         showFrame(around: rect)
+        let began = Date.now
+        elapsed = .zero
+        let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.elapsed = .seconds(Int(Date.now.timeIntervalSince(began))) }
+        }
+        RunLoop.main.add(t, forMode: .common)   // keeps ticking while the menu is open
+        ticker = t
     }
 
     func stop() async {
@@ -55,11 +64,14 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
     private func cleanUp() {
         frame?.orderOut(nil)
         frame = nil
+        ticker?.invalidate()
+        ticker = nil
+        elapsed = nil
         stream = nil
         isRecording = false
     }
 
-    /// Dashed frame marking the recorded region. Belongs to CShot, so it's excluded from the recording.
+    /// Red frame marking the recorded region. Belongs to CShot, so it's excluded from the recording.
     private func showFrame(around rect: CGRect) {
         let w = NSWindow(contentRect: rect.insetBy(dx: -3, dy: -3), styleMask: .borderless, backing: .buffered, defer: false)
         w.level = .statusBar
@@ -95,10 +107,13 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
 
 private final class RecordingFrameView: NSView {
     override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(rect: bounds.insetBy(dx: 1.5, dy: 1.5))
-        path.lineWidth = 2
-        path.setLineDash([6, 4], count: 2, phase: 0)
+        let halo = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
+        NSColor.black.withAlphaComponent(0.3).setStroke()
+        halo.lineWidth = 1
+        halo.stroke()
+        let line = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 3, yRadius: 3)
         NSColor.systemRed.setStroke()
-        path.stroke()
+        line.lineWidth = 2
+        line.stroke()
     }
 }

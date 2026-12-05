@@ -4,27 +4,39 @@ import ImageIO
 
 struct DrawerView: View {
     let store: DrawerStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 8) {
-            ScrollView {
-                VStack(spacing: 10) {
-                    ForEach(store.items) { DrawerCard(item: $0, store: store) }
+        GlassEffectContainer(spacing: 10) {
+            VStack(spacing: 8) {
+                ScrollView {
+                    VStack(spacing: 10) {
+                        ForEach(store.items) {
+                            DrawerCard(item: $0, store: store).transition(cardTransition)
+                        }
+                    }
+                    .padding(.vertical, 2)
                 }
-                .padding(.vertical, 2)
+                .scrollIndicators(.never)
+                HStack {
+                    Text("^[\(store.items.count) capture](inflect: true)")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Clear") { store.clear() }.buttonStyle(.glass).controlSize(.small)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .glassEffect(.regular, in: .capsule)
             }
-            .scrollIndicators(.never)
-            HStack {
-                Text("\(store.items.count) capture\(store.items.count == 1 ? "" : "s")")
-                    .font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Button("Clear") { store.clear() }.buttonStyle(.glass).controlSize(.small)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .glassEffect(.regular, in: .capsule)
         }
         .padding(8)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.28), value: store.items)
+    }
+
+    private var cardTransition: AnyTransition {
+        reduceMotion ? .opacity : .asymmetric(
+            insertion: .scale(scale: 0.85, anchor: .bottomLeading).combined(with: .opacity),
+            removal: .scale(scale: 0.9).combined(with: .opacity))
     }
 }
 
@@ -42,8 +54,10 @@ private struct DrawerCard: View {
                 Rectangle().fill(.quaternary)
             }
             if item.isVideo {
-                Image(systemName: "play.circle.fill").font(.largeTitle).foregroundStyle(.white).shadow(radius: 4)
-                    .opacity(hovering ? 0 : 1)
+                Image(systemName: "video.fill").font(.caption2).padding(5)
+                    .glassEffect(.regular, in: .circle)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .padding(6)
             }
             if hovering { actions }
         }
@@ -51,27 +65,43 @@ private struct DrawerCard: View {
         .clipShape(.rect(cornerRadius: 12))
         .padding(4)
         .glassEffect(.regular, in: .rect(cornerRadius: 16))
+        .contentShape(.rect(cornerRadius: 16))
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
         .onTapGesture(count: 2) { NSWorkspace.shared.open(item.url) }
-        .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() }
+        .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() } preview: {
+            if let thumbnail {
+                Image(nsImage: thumbnail).resizable().scaledToFit().frame(width: 160).clipShape(.rect(cornerRadius: 8))
+            }
+        }
         .contextMenu {
-            Button("Copy") { Library.copyToPasteboard(item.url, isVideo: item.isVideo) }
+            Button("Copy") { copy() }
             Button("Open") { NSWorkspace.shared.open(item.url) }
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+            Button("Show in Finder") { reveal() }
             Divider()
             Button("Remove from Drawer") { store.remove(item) }
             Button("Move to Trash", role: .destructive) { store.trash(item) }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.isVideo ? "Screen recording" : "Screenshot")
+        .accessibilityValue(item.date.formatted(date: .abbreviated, time: .shortened))
+        .accessibilityAddTraits(.isImage)
+        .accessibilityAction(named: "Copy") { copy() }
+        .accessibilityAction(named: "Show in Finder") { reveal() }
+        .accessibilityAction(named: "Remove from Drawer") { store.remove(item) }
+        .accessibilityAction(named: "Move to Trash") { store.trash(item) }
         .task(id: item.id) { thumbnail = await Thumbnail.load(item) }
     }
 
+    private func copy() { Library.copyToPasteboard(item.url, isVideo: item.isVideo) }
+    private func reveal() { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+
     private var actions: some View {
         ZStack {
-            Rectangle().fill(.black.opacity(0.35))
+            Rectangle().fill(.black.opacity(0.15))
             HStack(spacing: 8) {
-                iconButton("doc.on.doc", "Copy") { Library.copyToPasteboard(item.url, isVideo: item.isVideo) }
-                iconButton("folder", "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+                iconButton("doc.on.doc", "Copy", action: copy)
+                iconButton("folder", "Show in Finder", action: reveal)
                 iconButton("trash", "Move to Trash") { store.trash(item) }
             }
             VStack {
@@ -82,11 +112,11 @@ private struct DrawerCard: View {
         }
     }
 
-    private func iconButton(_ symbol: String, _ help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol) }
+    private func iconButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(title, systemImage: symbol).labelStyle(.iconOnly) }
             .buttonStyle(.glass)
             .buttonBorderShape(.circle)
-            .help(help)
+            .help(title)
     }
 }
 
