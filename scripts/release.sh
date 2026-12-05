@@ -1,0 +1,48 @@
+#!/bin/zsh
+# Builds a Developer ID signed, notarized CShot.dmg + CShot.zip in build/release/.
+# Usage: scripts/release.sh [--no-notarize]
+# One-time setup: Developer ID Application certificate in the login keychain, and
+#   xcrun notarytool store-credentials cshot-notary --apple-id <id> --team-id W6GD3S4634
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+TEAM=W6GD3S4634
+PROFILE=cshot-notary
+OUT=build/release
+APP=$OUT/CShot.app
+notarize=${1:-}
+
+xcodegen generate --quiet
+rm -rf $OUT && mkdir -p $OUT
+xcodebuild -scheme CShot -configuration Release -destination "generic/platform=macOS" -derivedDataPath build -quiet \
+  DEVELOPMENT_TEAM=$TEAM CODE_SIGN_IDENTITY="Developer ID Application" OTHER_CODE_SIGN_FLAGS=--timestamp build
+ditto build/Build/Products/Release/CShot.app $APP
+
+codesign --verify --strict --deep $APP
+codesign -d --entitlements - $APP 2>/dev/null | grep -q get-task-allow && { echo "get-task-allow present"; exit 1; }
+version=$(defaults read "$PWD/$APP/Contents/Info.plist" CFBundleShortVersionString)
+
+submit() { xcrun notarytool submit "$1" --keychain-profile $PROFILE --wait; }
+
+if [[ $notarize != --no-notarize ]]; then
+  ditto -c -k --keepParent $APP $OUT/upload.zip
+  submit $OUT/upload.zip
+  rm $OUT/upload.zip
+  xcrun stapler staple $APP
+fi
+
+# Zip of the stapled app, and a DMG with an Applications shortcut.
+ditto -c -k --keepParent $APP "$OUT/CShot-$version.zip"
+stage=$(mktemp -d)
+ditto $APP $stage/CShot.app
+ln -s /Applications $stage/Applications
+hdiutil create -quiet -volname CShot -srcfolder $stage -format UDZO "$OUT/CShot-$version.dmg"
+rm -rf $stage
+codesign --sign "Developer ID Application: Cristoffer Crusell ($TEAM)" --timestamp "$OUT/CShot-$version.dmg"
+
+if [[ $notarize != --no-notarize ]]; then
+  submit "$OUT/CShot-$version.dmg"
+  xcrun stapler staple "$OUT/CShot-$version.dmg"
+  spctl -a -vv -t install "$OUT/CShot-$version.dmg"
+fi
+ls -lh $OUT
