@@ -21,5 +21,9 @@
 		<string>com.cshot.app-spks</string>
 		<string>com.cshot.app-spki</string>
 	</array>
+	<key>com.apple.security.temporary-exception.shared-preference.read-only</key>
+	<array>
+		<string>com.apple.symbolichotkeys</string>
+	</array>
 </dict>
 </plist>

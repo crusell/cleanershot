@@ -12,7 +12,7 @@ struct SettingsView: View {
             Tab("Shortcuts", systemImage: "keyboard") { shortcuts }
             Tab("Sharing", systemImage: "link") { sharing }
         }
-        .frame(width: 480, height: 400)
+        .frame(width: 520, height: 480)
     }
 
     private var general: some View {
@@ -123,6 +123,7 @@ struct SettingsView: View {
 
     private var shortcuts: some View {
         Form {
+            Section { NativeShortcutsCard() }
             Section {
                 ForEach(HotKeyAction.allCases) { action in
                     LabeledContent(action.title) {

@@ -90,7 +90,9 @@ final class OnboardingWindow: NSObject, NSWindowDelegate {
         w.isMovableByWindowBackground = true
         w.isReleasedWhenClosed = false
         w.delegate = self
-        w.contentView = NSHostingView(rootView: view)
+        let host = NSHostingView(rootView: view)
+        host.sizingOptions = [.preferredContentSize]   // window follows the guide's height
+        w.contentView = host
         w.center()
         w.makeKeyAndOrderFront(nil)
         w.orderFrontRegardless()   // at login the app may not be active yet; show the guide anyway
@@ -194,6 +196,9 @@ private struct OnboardingView: View {
             .font(.callout)
             Text("Change them anytime in Settings. While selecting: Space switches area/window, Esc cancels.")
                 .font(.caption).foregroundStyle(.secondary)
+            NativeShortcutsCard()
+                .padding(12)
+                .glassEffect(.regular, in: .rect(cornerRadius: 14))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

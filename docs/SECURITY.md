@@ -21,6 +21,9 @@ CShot handles everything on your screen, so it's built to need as little trust a
 | `com.apple.security.device.camera` | Webcam overlay, only when *Show Webcam* is on |
 | `com.apple.security.files.user-selected.read-write` | Save to a folder you pick in Settings |
 | `com.apple.security.files.bookmarks.app-scope` | Remember that folder across launches |
+| `com.apple.security.network.client` | Update checks and sharing you start |
+| `temporary-exception.mach-lookup.global-name` (`com.cshot.app-spks`, `-spki`) | Sparkle's installer services |
+| `temporary-exception.shared-preference.read-only` (`com.apple.symbolichotkeys`) | Read-only: see whether macOS's own ⇧⌘3/4/5 screenshot shortcuts are still on |
 
 ## macOS permissions (TCC)
 

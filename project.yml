@@ -40,6 +40,9 @@ targets:
         com.apple.security.files.bookmarks.app-scope: true
         # Sparkle: fetch the update feed, and reach its installer services from the sandbox.
         com.apple.security.network.client: true
+        # Read-only: see whether macOS's own screenshot shortcuts (⇧⌘3/4/5) are still on.
+        com.apple.security.temporary-exception.shared-preference.read-only:
+          - com.apple.symbolichotkeys
         com.apple.security.temporary-exception.mach-lookup.global-name:
           - com.cshot.app-spks
           - com.cshot.app-spki

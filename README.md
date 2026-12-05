@@ -52,7 +52,7 @@ Capture an area, a window or the whole screen, record video, and keep everything
 | **Clipboard** | Screenshots are copied automatically (optional). |
 
 ### Settings
-Save folder, after-capture behaviour (copy / show drawer / open editor), self-timer length, recording overlays and audio, **customizable global shortcuts**, sharing (setup and link expiry), automatic updates, and launch at login.
+Save folder, after-capture behaviour (copy / show drawer / open editor), self-timer length, recording overlays and audio, **customizable global shortcuts** (or take over the Mac's own ⇧⌘3, ⇧⌘4 and ⇧⌘5), sharing (setup and link expiry), automatic updates, and launch at login.
 
 CShot's own UI (overlay, drawer, menu, toasts) is never captured. The webcam bubble and click rings are captured on purpose.
 
