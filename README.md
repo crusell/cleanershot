@@ -1,7 +1,9 @@
+<p align="center"><img src="design/icon/preview.png" width="160" alt="CShot icon"></p>
+
 # CShot
 
 **A tiny, native screenshot and screen recorder for macOS.**
-Capture an area, a window or the whole screen, record video, and keep everything at hand in a floating drawer — in a tiny app with zero dependencies.
+Capture an area, a window or the whole screen, record video, and keep everything at hand in a floating drawer — in a tiny app whose only dependency is Sparkle, for updates.
 
 ![macOS 26+](https://img.shields.io/badge/macOS-26%2B-black) ![Swift 6](https://img.shields.io/badge/Swift-6-orange) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
@@ -11,7 +13,7 @@ Capture an area, a window or the whole screen, record video, and keep everything
 
 - **Native and fast.** Swift 6, SwiftUI + AppKit, ScreenCaptureKit. No Electron, no web views, no frameworks to download.
 - **Thin.** One menu-bar app, ~2,650 lines of Swift, under 2 MB on disk. Nothing runs in the background except a hotkey listener.
-- **Private by default.** Sandboxed, hardened runtime, no network code at all. Captures stay on your Mac.
+- **Private by default.** Sandboxed, hardened runtime. The only network traffic is the signed update check. Captures stay on your Mac.
 - **Built for macOS 26.** Liquid Glass UI, the latest ScreenCaptureKit APIs, HEVC recording, Retina-correct PNGs.
 
 ## Features

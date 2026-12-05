@@ -1,0 +1,35 @@
+import SwiftUI
+
+/// "About CShot": icon, version, author, license and a link to the source.
+struct AboutView: View {
+    private let info = Bundle.main.infoDictionary ?? [:]
+    private var version: String {
+        "Version \(info["CFBundleShortVersionString"] as? String ?? "?") (\(info["CFBundleVersion"] as? String ?? "?"))"
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable().frame(width: 96, height: 96)
+                .accessibilityHidden(true)
+            Text("CShot").font(.title.bold())
+            Text(version).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            Text("A tiny, native screenshot and screen recorder for macOS.")
+                .multilineTextAlignment(.center)
+                .padding(.top, 4)
+            VStack(spacing: 2) {
+                Text("Made by Cristoffer Crusell")
+                Text("© 2026 · Released under the MIT License")
+            }
+            .font(.callout).foregroundStyle(.secondary)
+            HStack {
+                Link("GitHub", destination: URL(string: "https://github.com/crusell/cshot")!)
+                Text("·").foregroundStyle(.tertiary)
+                Link("License", destination: URL(string: "https://github.com/crusell/cshot/blob/main/LICENSE")!)
+            }
+            .padding(.top, 6)
+        }
+        .padding(28)
+        .frame(width: 340)
+    }
+}

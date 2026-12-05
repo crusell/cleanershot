@@ -4,6 +4,8 @@ Releases are signed with Developer ID, notarized and built on a maintainer's Mac
 
 ## One-time setup
 
+0. The Sparkle update key (EdDSA) in the login keychain, account `cshot`. Its public half is `SUPublicEDKey` in `project.yml`. Back it up with `build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys --account cshot -x cshot-sparkle.key` and keep the file somewhere safe; without it no installed copy can be updated.
+
 1. A **Developer ID Application** certificate (team `W6GD3S4634`) in the login keychain.
 2. Notarization credentials stored in the keychain, using an app-specific password from account.apple.com:
 
@@ -13,8 +15,12 @@ Releases are signed with Developer ID, notarized and built on a maintainer's Mac
 
 ## Each release
 
-1. Bump `MARKETING_VERSION` (and `CURRENT_PROJECT_VERSION`) in `project.yml`, then merge to `main`.
+1. Bump `MARKETING_VERSION` **and** `CURRENT_PROJECT_VERSION` in `project.yml` (Sparkle compares the build number, so it must always go up), then merge to `main`.
 2. `scripts/release.sh` builds a universal app, checks the signature, notarizes and staples the app and the DMG, and writes `build/release/CShot-<version>.dmg` and `.zip`.
    Use `--no-notarize` for a quick local signing check.
-3. Tag `v<version>`, push the tag, and attach all four files (versioned and unversioned DMG/zip) to the GitHub release.
+3. Tag `v<version>`, push the tag, and attach all five files (versioned and unversioned DMG/zip, plus `appcast.xml`) to the GitHub release, marked latest.
    The unversioned `CShot.dmg` keeps `https://github.com/crusell/cshot/releases/latest/download/CShot.dmg` pointing at the newest release.
+
+## Updates
+
+Installed apps check `https://github.com/crusell/cshot/releases/latest/download/appcast.xml`. Sparkle verifies the EdDSA signature on the zip before installing.

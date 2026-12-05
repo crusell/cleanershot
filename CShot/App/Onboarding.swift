@@ -68,16 +68,20 @@ final class OnboardingWindow: NSObject, NSWindowDelegate {
     private let permissions = Permissions()
     private static let seenKey = "onboardingSeen"
 
-    /// First launch, or Screen Recording still missing.
+    /// Checked at every launch: first launch, Screen Recording missing, or the microphone / camera turned on
+    /// in Settings but not allowed.
     var shouldShowAtLaunch: Bool {
-        !UserDefaults.standard.bool(forKey: Self.seenKey) || !CGPreflightScreenCaptureAccess()
+        let settings = Settings.shared
+        return !UserDefaults.standard.bool(forKey: Self.seenKey) || !CGPreflightScreenCaptureAccess()
+            || (settings.recordMicrophone && AVCaptureDevice.authorizationStatus(for: .audio) != .authorized)
+            || (settings.showWebcam && AVCaptureDevice.authorizationStatus(for: .video) != .authorized)
     }
 
     func show(model: AppModel) {
         NSApp.activate()
         permissions.refresh()
         permissions.startPolling()
-        if let window { return window.makeKeyAndOrderFront(nil) }
+        if let window { window.makeKeyAndOrderFront(nil); return window.orderFrontRegardless() }
         let view = OnboardingView(permissions: permissions, model: model) { [weak self] in self?.window?.close() }
         let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 640),
                          styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -89,6 +93,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate {
         w.contentView = NSHostingView(rootView: view)
         w.center()
         w.makeKeyAndOrderFront(nil)
+        w.orderFrontRegardless()   // at login the app may not be active yet; show the guide anyway
         window = w
     }
 

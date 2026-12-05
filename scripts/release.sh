@@ -45,6 +45,16 @@ if [[ $notarize != --no-notarize ]]; then
   xcrun stapler staple "$OUT/CShot-$version.dmg"
   spctl -a -vv -t install "$OUT/CShot-$version.dmg"
 fi
+# Sparkle feed: one item pointing at this release's zip, signed with the EdDSA key in the login keychain
+# (account "cshot", made with generate_keys). Uploaded as a release asset; SUFeedURL points at the latest one.
+feed=$(mktemp -d)
+cp "$OUT/CShot-$version.zip" $feed/
+build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast --account cshot \
+  --download-url-prefix "https://github.com/crusell/cshot/releases/download/v$version/" \
+  --full-release-notes-url "https://github.com/crusell/cshot/releases/tag/v$version" \
+  --link https://github.com/crusell/cshot -o $OUT/appcast.xml $feed
+rm -rf $feed
+
 # Stable names for the "latest" link: github.com/crusell/cshot/releases/latest/download/CShot.dmg
 cp "$OUT/CShot-$version.dmg" $OUT/CShot.dmg
 cp "$OUT/CShot-$version.zip" $OUT/CShot.zip

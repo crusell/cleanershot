@@ -153,6 +153,8 @@ final class Settings {
             if let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale),
                url.startAccessingSecurityScopedResource() {
                 saveFolder = url
+                // The folder moved or was renamed: refresh the bookmark so it keeps resolving.
+                if stale, let fresh = try? url.bookmarkData(options: .withSecurityScope) { d.set(fresh, forKey: "saveFolder") }
             }
         }
         try? FileManager.default.createDirectory(at: saveFolder, withIntermediateDirectories: true)

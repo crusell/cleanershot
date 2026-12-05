@@ -1,13 +1,17 @@
 import Carbon.HIToolbox
+import Observation
 
 /// System-wide hotkeys via Carbon. Needs no Accessibility permission and works in the sandbox.
+@Observable
 final class HotKeys {
     static let shared = HotKeys()
-    private var actions: [UInt32: () -> Void] = [:]
-    private var refs: [EventHotKeyRef] = []
-    private var installed = false
+    /// Shortcuts that couldn't be registered because another app (or macOS) already owns them.
+    private(set) var unavailable: Set<Shortcut> = []
+    @ObservationIgnored private var actions: [UInt32: () -> Void] = [:]
+    @ObservationIgnored private var refs: [EventHotKeyRef] = []
+    @ObservationIgnored private var installed = false
 
-    private var bindings: [(Shortcut, () -> Void)] = []
+    @ObservationIgnored private var bindings: [(Shortcut, () -> Void)] = []
 
     /// Replaces all registered hotkeys.
     func set(_ bindings: [(Shortcut, () -> Void)]) {
@@ -24,17 +28,21 @@ final class HotKeys {
 
     func resume() {
         suspend()
-        for (s, action) in bindings { register(s.keyCode, modifiers: s.modifiers, action: action) }
+        let failed = Set(bindings.filter { !register($0.0, action: $0.1) }.map(\.0))
+        if failed != unavailable { unavailable = failed }
     }
 
-    private func register(_ keyCode: Int, modifiers: Int, action: @escaping () -> Void) {
+    /// Returns false if the combination is already taken.
+    private func register(_ s: Shortcut, action: @escaping () -> Void) -> Bool {
         install()
         let id = UInt32(actions.count + 1)
-        actions[id] = action
         var ref: EventHotKeyRef?
-        RegisterEventHotKey(UInt32(keyCode), UInt32(modifiers), EventHotKeyID(signature: 0x4353_4854, id: id),
-                            GetEventDispatcherTarget(), 0, &ref)
-        if let ref { refs.append(ref) }
+        let status = RegisterEventHotKey(UInt32(s.keyCode), UInt32(s.modifiers), EventHotKeyID(signature: 0x4353_4854, id: id),
+                                         GetEventDispatcherTarget(), 0, &ref)
+        guard status == noErr, let ref else { return false }
+        actions[id] = action
+        refs.append(ref)
+        return true
     }
 
     fileprivate func fire(_ id: UInt32) { actions[id]?() }

@@ -19,6 +19,13 @@ struct CShotApp: App {
             }
         }
 
+        Window("About CShot", id: "about") {
+            AboutView()
+        }
+        .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
+        .defaultLaunchBehavior(.suppressed)
+
         Window("CShot Settings", id: "settings") {
             SettingsView(model: model)
         }
@@ -56,6 +63,11 @@ private struct MenuContent: View {
         }
         .keyboardShortcut(",")
         Button("Welcome Guide…", systemImage: "sparkles") { model.showGuide() }
+        Button("Check for Updates…", systemImage: "arrow.down.circle") { model.updater.check() }
+        Button("About CShot", systemImage: "info.circle") {
+            openWindow(id: "about")
+            NSApp.activate()
+        }
         Divider()
         Button("Quit CShot") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }

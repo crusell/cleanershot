@@ -40,6 +40,8 @@ struct SettingsView: View {
             }
             Section {
                 Toggle("Launch at login", isOn: $settings.launchAtLogin)
+                @Bindable var updater = model.updater
+                Toggle("Check for updates automatically", isOn: $updater.automaticallyChecks)
             }
         }
         .formStyle(.grouped)
@@ -68,9 +70,20 @@ struct SettingsView: View {
             Section {
                 ForEach(HotKeyAction.allCases) { action in
                     LabeledContent(action.title) {
+                        if let s = settings.shortcuts[action], HotKeys.shared.unavailable.contains(s) {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                                .help("Another app is using this shortcut")
+                                .accessibilityLabel("Another app is using this shortcut")
+                        }
                         ShortcutRecorder(shortcut: Binding(
                             get: { settings.shortcuts[action] },
-                            set: { settings.shortcuts[action] = $0 }))
+                            set: { new in
+                                // A shortcut belongs to one action: take it away from any other that had it.
+                                var all = settings.shortcuts
+                                if let new { for (a, s) in all where s == new && a != action { all[a] = nil } }
+                                all[action] = new
+                                settings.shortcuts = all
+                            }))
                     }
                 }
             } footer: {

@@ -4,7 +4,7 @@ CShot handles everything on your screen, so it's built to need as little trust a
 
 ## Guarantees
 
-- **No network access.** The app contains no networking code and has no `network.client` entitlement. The sandbox would block outgoing connections anyway.
+- **Network only for updates.** The only network traffic is Sparkle checking `appcast.xml` on GitHub Releases and downloading updates (`network.client` entitlement). Captures are never uploaded. Updates are verified with an EdDSA signature and Apple's notarization before installing; automatic checks can be turned off in Settings.
 - **App Sandbox.** CShot can only touch its own container, `~/Pictures` (default save folder) and a folder you explicitly choose in Settings.
 - **Hardened Runtime.** No JIT, no unsigned code loading, no DYLD injection. Release builds don't carry `get-task-allow`, so other processes can't attach a debugger.
 - **No third-party code.** Only Apple frameworks: AppKit, SwiftUI, ScreenCaptureKit, AVFoundation/AVKit, Vision (on-device OCR), Core Image, ImageIO, Carbon (hotkeys), ServiceManagement (launch at login).

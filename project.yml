@@ -13,16 +13,22 @@ settings:
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "Apple Development"
     ENABLE_HARDENED_RUNTIME: YES
-    MARKETING_VERSION: "0.2.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "2"
   configs:
     Release:
       CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: 2.7.0
 targets:
   CShot:
     type: application
     platform: macOS
     sources: [CShot]
+    dependencies:
+      - package: Sparkle
     entitlements:
       path: CShot/CShot.entitlements
       properties:
@@ -32,6 +38,11 @@ targets:
         com.apple.security.device.camera: true
         com.apple.security.files.user-selected.read-write: true
         com.apple.security.files.bookmarks.app-scope: true
+        # Sparkle: fetch the update feed, and reach its installer services from the sandbox.
+        com.apple.security.network.client: true
+        com.apple.security.temporary-exception.mach-lookup.global-name:
+          - com.cshot.app-spks
+          - com.cshot.app-spki
     info:
       path: CShot/Info.plist
       properties:
@@ -42,9 +53,14 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         NSMicrophoneUsageDescription: "CShot records your microphone only when you turn it on for a screen recording."
         NSCameraUsageDescription: "CShot shows your webcam in screen recordings only when you turn it on."
+        SUFeedURL: https://github.com/crusell/cshot/releases/latest/download/appcast.xml
+        SUPublicEDKey: ZEIZPYyrOAQBa0NawZQ9nrTAq2h63swXqwkoHe71yp0=
+        SUEnableInstallerLauncherService: true
+        SUEnableAutomaticChecks: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cshot.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     scheme:
       testTargets: [CShotTests]
   CShotTests:

@@ -7,6 +7,7 @@ final class AppModel {
     @ObservationIgnored private let settings = Settings.shared
     let store = DrawerStore()
     let recorder = Recorder()
+    let updater = Updater()
     @ObservationIgnored private lazy var drawer = DrawerPanel(store: store, open: { [weak self] in self?.open($0) },
                                                               pin: { PinWindows.shared.pin($0.url) })
     @ObservationIgnored private var lastArea: (rect: CGRect, display: CGDirectDisplayID)?

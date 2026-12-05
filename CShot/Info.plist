@@ -28,5 +28,13 @@
 	<string>CShot shows your webcam in screen recordings only when you turn it on.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>CShot records your microphone only when you turn it on for a screen recording.</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUEnableInstallerLauncherService</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/crusell/cshot/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>ZEIZPYyrOAQBa0NawZQ9nrTAq2h63swXqwkoHe71yp0=</string>
 </dict>
 </plist>
