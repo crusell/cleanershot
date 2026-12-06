@@ -61,7 +61,7 @@ enum HotKeyAction: String, CaseIterable, Codable, Identifiable {
         }
     }
 
-    var isBeta: Bool { self == .captureText }
+    var isBeta: Bool { self == .captureText || self == .scrolling }
 
     var symbol: String {
         switch self {
