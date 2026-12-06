@@ -112,7 +112,7 @@ private struct DrawerCard: View {
         }
         var list = [
             CardAction(title: openTitle, symbol: openSymbol) { actions.open(item) },
-            CardAction(title: "Copy", symbol: "doc.on.doc") { Task { await Library.copy(item.url, isVideo: item.isVideo) } },
+            CardAction(title: "Copy", symbol: "doc.on.doc") { actions.copy(item) },
             CardAction(title: "Copy Link", symbol: "link", beta: true) { actions.share(item) },
         ]
         if !item.isVideo { list.append(CardAction(title: "Pin to Screen", symbol: "pin") { actions.pin(item) }) }

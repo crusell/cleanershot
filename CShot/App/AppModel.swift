@@ -10,6 +10,7 @@ final class AppModel {
     let updater = Updater()
     @ObservationIgnored private lazy var drawer = DrawerPanel(store: store, actions: DrawerActions(
         open: { [weak self] in self?.open($0) },
+        copy: { [weak self] item in Task { await self?.copy(item) } },
         pin: { PinWindows.shared.pin($0.url) },
         share: { [weak self] item in Task { await self?.share(item) } },
         unshare: { [weak self] item in Task { await self?.unshare(item) } }))
@@ -155,13 +156,18 @@ final class AppModel {
 
     func openFolder() { NSWorkspace.shared.open(Library.folder) }
 
+    private func copy(_ item: DrawerItem) async {
+        await Library.copy(item.url, isVideo: item.isVideo)
+        if settings.removeAfterCopy { store.remove(item) }
+    }
+
     // MARK: Sharing
 
     /// Copies the capture's link, uploading it first if needed. Opens the setup guide when sharing isn't set up.
     private func share(_ item: DrawerItem) async {
         let account = ShareAccount.shared
         guard account.isConfigured else { return SharingSetupWindow.shared.show() }
-        if let link = item.link, (item.linkExpires ?? .distantFuture) > .now { return copyLink(link) }
+        if let link = item.link, (item.linkExpires ?? .distantFuture) > .now { return copyLink(link, of: item) }
         guard uploading.insert(item.url).inserted else { return }   // already uploading
         defer { uploading.remove(item.url) }
         HUD.toast("Uploading…", symbol: "icloud.and.arrow.up")
@@ -169,7 +175,7 @@ final class AppModel {
             let days = settings.shareExpiryDays
             let link = try await account.upload(item.url, expiresInDays: days)
             store.setLink(link, expires: days > 0 ? .now.addingTimeInterval(Double(days) * 86_400) : nil, for: item.url)
-            copyLink(link)
+            copyLink(link, of: item)
         } catch { show(error) }
     }
 
@@ -182,9 +188,10 @@ final class AppModel {
         } catch { show(error) }
     }
 
-    private func copyLink(_ link: URL) {
+    private func copyLink(_ link: URL, of item: DrawerItem) {
         Library.copyText(link.absoluteString)
         HUD.toast("Link copied", symbol: "link")
+        if settings.removeAfterShare { store.remove(item) }
     }
 
     private func open(_ item: DrawerItem) {

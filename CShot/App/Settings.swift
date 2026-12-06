@@ -107,6 +107,8 @@ final class Settings {
     var openEditorAfterCapture: Bool { didSet { d.set(openEditorAfterCapture, forKey: "openEditor") } }
     var hideDesktopIcons: Bool { didSet { d.set(hideDesktopIcons, forKey: "hideDesktopIcons") } }
     var selfTimerSeconds: Int { didSet { d.set(selfTimerSeconds, forKey: "selfTimerSeconds") } }
+    var removeAfterCopy: Bool { didSet { d.set(removeAfterCopy, forKey: "removeAfterCopy") } }
+    var removeAfterShare: Bool { didSet { d.set(removeAfterShare, forKey: "removeAfterShare") } }
 
     var recordSystemAudio: Bool { didSet { d.set(recordSystemAudio, forKey: "recordSystemAudio") } }
     var recordMicrophone: Bool { didSet { d.set(recordMicrophone, forKey: "recordMicrophone") } }
@@ -152,6 +154,8 @@ final class Settings {
         openEditorAfterCapture = d.bool(forKey: "openEditor")
         hideDesktopIcons = d.bool(forKey: "hideDesktopIcons")
         selfTimerSeconds = d.integer(forKey: "selfTimerSeconds")
+        removeAfterCopy = d.bool(forKey: "removeAfterCopy")
+        removeAfterShare = d.bool(forKey: "removeAfterShare")
         recordSystemAudio = d.bool(forKey: "recordSystemAudio")
         recordMicrophone = d.bool(forKey: "recordMicrophone")
         recordCountdown = d.bool(forKey: "recordCountdown")

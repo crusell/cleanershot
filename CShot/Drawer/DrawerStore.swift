@@ -21,6 +21,7 @@ nonisolated struct DrawerItem: Codable, Identifiable, Hashable, Sendable {
 /// What a drawer card can ask the app to do.
 struct DrawerActions {
     let open: (DrawerItem) -> Void
+    let copy: (DrawerItem) -> Void
     let pin: (DrawerItem) -> Void
     let share: (DrawerItem) -> Void
     let unshare: (DrawerItem) -> Void

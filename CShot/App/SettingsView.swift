@@ -33,6 +33,10 @@ struct SettingsView: View {
                 Toggle("Show in drawer", isOn: $settings.showDrawerAfterCapture)
                 Toggle("Open annotation editor", isOn: $settings.openEditorAfterCapture)
             }
+            Section("Remove from drawer after") {
+                Toggle("Copying the capture", isOn: $settings.removeAfterCopy)
+                Toggle("Copying its share link", isOn: $settings.removeAfterShare)
+            }
             Section("Capture") {
                 Toggle("Hide desktop icons", isOn: $settings.hideDesktopIcons)
                 Picker("Self-timer", selection: $settings.selfTimerSeconds) {
