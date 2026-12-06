@@ -82,16 +82,23 @@ final class OnboardingWindow: NSObject, NSWindowDelegate {
         permissions.refresh()
         permissions.startPolling()
         if let window { return window.present() }
-        let view = OnboardingView(permissions: permissions, model: model) { [weak self] in self?.window?.close() }
+        // performClose goes through windowShouldClose, so Done / Later / Try a Capture count as finishing the guide.
+        let view = OnboardingView(permissions: permissions, model: model) { [weak self] in self?.window?.performClose(nil) }
         let w = NSWindow.guide(view, size: CGSize(width: 500, height: 560), delegate: self)
         (w.contentView as? NSHostingView<OnboardingView>)?.sizingOptions = [.preferredContentSize]   // follows the guide's height
         w.center()   // again, at the fitted height
+        w.level = .floating   // stays above System Settings while the user grants permissions
         w.present()
         window = w
     }
 
-    func windowWillClose(_ notification: Notification) {
+    /// Only a close by the user marks the guide as seen; quitting to apply a permission must bring it back.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
         UserDefaults.standard.set(true, forKey: Self.seenKey)
+        return true
+    }
+
+    func windowWillClose(_ notification: Notification) {
         permissions.stopPolling()
         window = nil
     }
