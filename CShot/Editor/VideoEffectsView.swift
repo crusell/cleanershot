@@ -15,13 +15,26 @@ struct ZoomOptions: View {
                 Text("Normal").tag(ZoomStyle.Speed.normal)
                 Text("Fast").tag(ZoomStyle.Speed.fast)
             }
-            Picker("Zoom out after", selection: $effects.zoom.hold) {
+            Picker("Zoom out when quiet for", selection: $effects.zoom.hold) {
                 ForEach([1.0, 2, 4], id: \.self) { Text("\($0.formatted()) s").tag($0) }
             }
             Toggle("Follow the mouse while zoomed in", isOn: $effects.zoom.followsMouse)
         }
         .pickerStyle(.segmented)
         .disabled(!effects.autoZoom)
+    }
+}
+
+/// How the pointer is drawn in zoom recordings.
+struct PointerOptions: View {
+    @Binding var style: CursorStyle
+
+    var body: some View {
+        Picker("Pointer size", selection: $style.size) {
+            ForEach([1, 1.5, 2, 3] as [CGFloat], id: \.self) { Text("\($0.formatted())×").tag($0) }
+        }
+        .pickerStyle(.segmented)
+        Toggle("Hide the pointer when it's still", isOn: $style.hidesWhenStill)
     }
 }
 
@@ -116,6 +129,8 @@ struct VideoEffectsView: View {
     @Binding var effects: VideoEffects
     let canZoom: Bool
     let hasWebcam: Bool
+    /// The recording's pointer is drawn by the editor, not part of the picture.
+    let hasPointer: Bool
     let pictureChanged: () -> Void
 
     var body: some View {
@@ -124,6 +139,7 @@ struct VideoEffectsView: View {
                 if canZoom { ZoomOptions(effects: $effects) }
                 else { Text("Zoom needs clicks from Record with Zoom & Focus.").foregroundStyle(.secondary) }
             }
+            if hasPointer { Section { PointerOptions(style: $effects.cursor) } }
             Section { VideoBackgroundOptions(effects: $effects, pictureChanged: pictureChanged) }
             if hasWebcam {
                 Section("Webcam") {
@@ -133,6 +149,6 @@ struct VideoEffectsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 380, height: hasWebcam ? 560 : canZoom ? 420 : 260)
+        .frame(width: 380, height: (hasWebcam ? 560 : canZoom ? 420 : 260) + (hasPointer ? 90 : 0))
     }
 }

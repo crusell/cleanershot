@@ -28,6 +28,7 @@ struct CShotApp: App {
 
         Window("CleanerShot Settings", id: "settings") {
             SettingsView(model: model)
+                .windowMinimizeBehavior(.disabled)
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)

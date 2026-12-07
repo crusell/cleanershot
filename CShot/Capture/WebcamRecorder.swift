@@ -11,10 +11,6 @@ nonisolated final class WebcamRecorder: NSObject, AVCaptureVideoDataOutputSample
     private var writer: AVAssetWriter?
     private var input: AVAssetWriterInput?
 
-    static func url(for recording: URL) -> URL {
-        recording.deletingLastPathComponent().appending(path: recording.deletingPathExtension().lastPathComponent + " (webcam).mov")
-    }
-
     override init() {
         super.init()
         output.setSampleBufferDelegate(self, queue: queue)
@@ -25,7 +21,7 @@ nonisolated final class WebcamRecorder: NSObject, AVCaptureVideoDataOutputSample
         queue.async { [self] in
             self.clock = clock
             start = CMTime(seconds: uptime, preferredTimescale: 1_000_000_000)
-            url = Self.url(for: recording)
+            url = Sidecar.webcam.url(for: recording)
         }
     }
 

@@ -13,40 +13,43 @@ struct VideoEffects: Codable, Equatable {
     var useImage = false            // the user's own picture instead of a gradient
     var padding: CGFloat = 0.05     // of the video's longer side
     var webcam = WebcamStyle()
+    var cursor = CursorStyle()
 
-    /// Longest side of a video with effects: 4K keeps preview and export fast.
-    private static let maxSide: CGFloat = 3840
+    init() {}
 
-    /// The effects for `video`, or nil when there's nothing to apply. `subtitles` are in edited time.
-    func composition(for video: EditedVideo, subtitles: [Cue]) async throws -> AVVideoComposition? {
-        let track = video.recording.track, clips = video.clips
-        guard background || (autoZoom && track?.clicks.isEmpty == false) || video.webcam != nil || !subtitles.isEmpty,
-              let screen = try await video.asset.loadTrack(withTrackID: video.screen) else { return nil }
-        let source = try await screen.load(.naturalSize)
+    /// Settings saved before `cursor` existed don't have it: they keep everything else.
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        autoZoom = try c.decode(Bool.self, forKey: .autoZoom)
+        zoom = try c.decode(ZoomStyle.self, forKey: .zoom)
+        background = try c.decode(Bool.self, forKey: .background)
+        gradient = try c.decode(Int.self, forKey: .gradient)
+        useImage = try c.decode(Bool.self, forKey: .useImage)
+        padding = try c.decode(CGFloat.self, forKey: .padding)
+        webcam = try c.decode(WebcamStyle.self, forKey: .webcam)
+        cursor = try c.decodeIfPresent(CursorStyle.self, forKey: .cursor) ?? CursorStyle()
+    }
+
+    /// The effects for `video`, or nil when there's nothing to apply. `zooms` come from `zooms(for:)`, `subtitles` are
+    /// in edited time.
+    func composition(for video: EditedVideo, zooms: [Zoom], subtitles: [Cue], drawn: DrawnBackground) async throws -> AVVideoComposition? {
+        guard background || !zooms.isEmpty || video.webcam != nil || !subtitles.isEmpty || video.drawsPointer || video.crop != nil,
+              video.screen != kCMPersistentTrackID_Invalid else { return nil }
         let duration = try await video.asset.load(.duration)
 
-        let pad = background ? padding * max(source.width, source.height) : 0
-        let fit = min(1, Self.maxSide / (max(source.width, source.height) + pad * 2))
-        let canvas = CGSize(width: Geometry.evenPixels(source.width + pad * 2, scale: fit),
-                            height: Geometry.evenPixels(source.height + pad * 2, scale: fit))
-        let content = CGRect(origin: .zero, size: canvas).insetBy(dx: pad * fit, dy: pad * fit)
+        let layout = canvas(for: video)
+        let canvas = layout.size, content = layout.content
         let radius = min(content.width, content.height) * 0.018
 
-        var plan: ZoomPlan?
-        if autoZoom, let track {
-            // Into the canvas, and into edited time: clicks in cut parts don't count.
-            func map(_ s: PointerTrack.Sample) -> PointerTrack.Sample? {
-                guard let time = clips.edited(s.time) else { return nil }
-                return .init(time: time, point: CGPoint(x: (content.minX + s.point.x * content.width) / canvas.width,
-                                                        y: (content.minY + s.point.y * content.height) / canvas.height))
-            }
-            plan = ZoomPlan(track: PointerTrack(clicks: track.clicks.compactMap(map), moves: track.moves.compactMap(map)),
-                            duration: duration.seconds, style: zoom)
-        }
-        let renderer = FrameRenderer(canvas: canvas, content: content, radius: radius, zoom: zoom.amount, plan: plan,
-                                     backdrop: background ? backdrop(canvas).map { CIImage(cgImage: $0) } : nil,
-                                     shadow: background ? shadow(canvas, content, radius).map { CIImage(cgImage: $0) } : nil,
-                                     webcamStyle: webcam, layouts: clips.timeline.map { ($0.start, $0.clip.layout) },
+        let frame = CGRect(x: content.minX / canvas.width, y: content.minY / canvas.height,
+                           width: content.width / canvas.width, height: content.height / canvas.height)
+        let plan = zooms.isEmpty ? nil : video.track.map { ZoomPlan(zooms: zooms, track: $0, duration: duration.seconds, style: zoom, frame: frame) }
+        let pointer = video.drawsPointer ? video.track.flatMap { PointerDrawing(track: $0, style: cursor, source: video.source.size) } : nil
+        // Where a moved webcam needs more room than the picture has, the background fills it, also when it's otherwise off.
+        let renderer = FrameRenderer(layout: layout, crop: video.crop == nil ? nil : video.source, radius: radius, framed: background, zoom: zoom.amount, plan: plan, pointer: pointer,
+                                     backdrop: background || layout.grown ? drawn.backdrop(for: [canvas.width, canvas.height, CGFloat(gradient), useImage ? 1 : 0]) { backdrop(canvas) } : nil,
+                                     shadow: background ? drawn.shadow(for: [canvas.width, canvas.height, content.minX, content.minY, content.width, content.height]) { shadow(canvas, content, radius) } : nil,
+                                     layouts: video.clips.timeline.map { ($0.start, $0.clip.layout) },
                                      subtitles: subtitles.isEmpty ? nil : SubtitleDrawing(subtitles, canvas: canvas))
         let instruction = EffectsInstruction(timeRange: CMTimeRange(start: .zero, duration: duration), screen: video.screen,
                                              webcam: video.webcam, renderer: renderer)
@@ -54,6 +57,25 @@ struct VideoEffects: Codable, Equatable {
         return AVVideoComposition(configuration: .init(
             customVideoCompositorClass: EffectsCompositor.self, frameDuration: CMTime(value: 1, timescale: 60),
             instructions: [instruction], renderSize: canvas, sourceTrackIDForFrameTiming: kCMPersistentTrackID_Invalid))
+    }
+
+    /// The zooms to show, in the same terms as `video.track`: the user's own if there are any, else automatic.
+    func zooms(for video: EditedVideo) -> [Zoom] {
+        guard autoZoom, let track = video.track else { return [] }
+        guard let own = video.zooms else { return ZoomPlan.automatic(track: track, duration: video.clips.editedDuration, style: zoom) }
+        return video.clips.edited(own).map { zoom in
+            var z = zoom
+            if let crop = video.crop, let focus = zoom.focus { z.focus = crop.inside(focus) }
+            z.focus = z.focus.map { CGPoint(x: min(max($0.x, 0), 1), y: min(max($0.y, 0), 1)) }
+            return z
+        }
+    }
+
+    /// The finished picture's geometry.
+    func canvas(for video: EditedVideo) -> VideoCanvas {
+        let source = video.source.size
+        return VideoCanvas(source: source, padding: background ? padding * max(source.width, source.height) : 0,
+                           webcam: video.webcam == nil ? nil : webcam, place: video.webcamPlace)
     }
 
     private func context(_ size: CGSize) -> CGContext? {
@@ -90,22 +112,39 @@ struct VideoEffects: Codable, Equatable {
     }
 }
 
+/// The last backdrop and shadow drawn. At 4K they take a moment, and most changes in the editor leave them as they are.
+final class DrawnBackground {
+    private var backdrop: (key: [CGFloat], image: CIImage?)?
+    private var shadow: (key: [CGFloat], image: CIImage?)?
+
+    /// `key` is everything the picture depends on; after the user's own picture is replaced, call `clear`.
+    func backdrop(for key: [CGFloat], draw: () -> CGImage?) -> CIImage? { Self.drawn(&backdrop, key, draw) }
+    func shadow(for key: [CGFloat], draw: () -> CGImage?) -> CIImage? { Self.drawn(&shadow, key, draw) }
+    func clear() { backdrop = nil }
+
+    private static func drawn(_ last: inout (key: [CGFloat], image: CIImage?)?, _ key: [CGFloat], _ draw: () -> CGImage?) -> CIImage? {
+        if let last, last.key == key { return last.image }
+        let image = draw().map { CIImage(cgImage: $0) }
+        last = (key, image)
+        return image
+    }
+}
+
 /// A video file with what was recorded alongside it.
 struct Recording {
     let screen: AVURLAsset
     let duration: CMTime
     let track: PointerTrack?
-    /// The webcam's own file. It starts at the same moment as the screen recording.
     let webcam: AVURLAsset?
+    let plain: AVURLAsset?
     let hasSound: Bool
 
     static func load(_ url: URL) async throws -> Recording {
         let screen = AVURLAsset(url: url), track = PointerTrack.load(from: url)
-        let file = WebcamRecorder.url(for: url)
-        let webcam = track != nil && FileManager.default.fileExists(atPath: file.path) ? AVURLAsset(url: file) : nil
-        let usable = (try? await webcam?.load(.isPlayable)) ?? false
-        return Recording(screen: screen, duration: try await screen.load(.duration), track: track, webcam: usable ? webcam : nil,
-                         hasSound: try await !screen.loadTracks(withMediaType: .audio).isEmpty)
+        // Without the pointerless file (moved, deleted, older recording) the pointer in the picture is the one to show.
+        return Recording(screen: screen, duration: try await screen.load(.duration), track: track,
+                         webcam: track != nil ? await Sidecar.webcam.asset(for: url) : nil,
+                         plain: track?.hasLooks == true ? await Sidecar.plain.asset(for: url) : nil, hasSound: try await !screen.loadTracks(withMediaType: .audio).isEmpty)
     }
 }
 
@@ -116,26 +155,57 @@ struct EditedVideo {
     let asset: AVAsset
     let screen: CMPersistentTrackID
     let webcam: CMPersistentTrackID?
+    /// The picture has no mouse pointer: it's drawn from the track.
+    let drawsPointer: Bool
+    let crop: VideoCrop?
+    /// The part of the screen video that's shown, in its pixels: all of it without a crop.
+    let source: CGRect
+    /// What the pointer did, in the edited video's time and the cropped picture's terms.
+    let track: PointerTrack?
+    /// Where the webcam was dragged to; nil for its corner.
+    let webcamPlace: CGPoint?
+    /// Zooms changed by hand, in the original's time; nil for automatic ones.
+    let zooms: [Zoom]?
 
-    init(_ recording: Recording, _ clips: Clips) async throws {
+    init(_ recording: Recording, _ clips: Clips, crop: VideoCrop? = nil, webcamPlace: CGPoint? = nil, zooms: [Zoom]? = nil) async throws {
         let result = AVMutableComposition()
-        var screen = kCMPersistentTrackID_Invalid, webcam: CMPersistentTrackID?
+        var screen = kCMPersistentTrackID_Invalid, webcam: CMPersistentTrackID?, size = CGSize.zero
 
-        func copy(_ source: AVAssetTrack) async throws -> CMPersistentTrackID {
+        /// `delay`: how long after the recording `source` starts. `holding`: where it starts late or ends early, its first
+        /// or last picture fills in, because every moment needs a screen picture.
+        func copy(_ source: AVAssetTrack, delay: Double = 0, holding: Bool = false) async throws -> CMPersistentTrackID {
             guard let track = result.addMutableTrack(withMediaType: source.mediaType, preferredTrackID: kCMPersistentTrackID_Invalid) else { throw CaptureError.writeFailed }
-            let available = CMTimeRange(start: .zero, end: try await source.load(.timeRange).end)
+            func time(_ t: Double) -> CMTime { CMTime(value: CMTimeValue((t * 600).rounded()), timescale: 600) }
+            let available = CMTimeRange(start: time(delay), end: time(delay) + (try await source.load(.timeRange).end))
+            let moment = CMTime(value: 1, timescale: 60)
+            func hold(_ picture: CMTime, at start: CMTime, for duration: CMTime) throws {
+                guard holding, duration > CMTime(value: 1, timescale: 600) else { return }
+                try track.insertTimeRange(CMTimeRange(start: picture, duration: moment), of: source, at: start)
+                track.scaleTimeRange(CMTimeRange(start: start, duration: moment), toDuration: duration)
+            }
             for (start, clip) in clips.timeline {
-                func time(_ t: Double) -> CMTime { CMTime(value: CMTimeValue((t * 600).rounded()), timescale: 600) }
-                let end = clip.end >= clips.duration ? recording.duration : time(clip.end)
+                let end = clip.end >= clips.duration ? recording.duration : time(clip.end), from = time(clip.start)
+                try hold(.zero, at: time(start), for: min(end, available.start) - from)
                 // The camera or microphone can stop a moment before the screen does.
-                let range = CMTimeRange(start: time(clip.start), end: end).intersection(available)
-                if range.duration > .zero { try track.insertTimeRange(range, of: source, at: time(start) + (range.start - time(clip.start))) }
+                let range = CMTimeRange(start: from, end: end).intersection(available)
+                if range.duration > .zero {
+                    try track.insertTimeRange(CMTimeRange(start: range.start - time(delay), duration: range.duration), of: source,
+                                              at: time(start) + (range.start - from))
+                }
+                let rest = max(from, available.end)
+                try hold(available.duration - moment, at: time(start) + (rest - from), for: end - rest)
             }
             return track.trackID
         }
+        let plain = try await recording.plain?.loadTracks(withMediaType: .video).first
         for track in try await recording.screen.load(.tracks) where track.mediaType == .video || track.mediaType == .audio {
-            let id = try await copy(track)
-            if track.mediaType == .video, screen == kCMPersistentTrackID_Invalid { screen = id }
+            if track.mediaType == .video {
+                guard screen == kCMPersistentTrackID_Invalid else { continue }
+                size = try await (plain ?? track).load(.naturalSize)
+                if let plain { screen = try await copy(plain, delay: recording.track?.plainStart ?? 0, holding: true) } else { screen = try await copy(track, holding: true) }
+            } else {
+                _ = try await copy(track)
+            }
         }
         if let track = try await recording.webcam?.loadTracks(withMediaType: .video).first { webcam = try await copy(track) }
         self.recording = recording
@@ -143,6 +213,12 @@ struct EditedVideo {
         self.asset = result
         self.screen = screen
         self.webcam = webcam
+        drawsPointer = plain != nil
+        self.crop = crop
+        source = crop?.pixels(in: size) ?? CGRect(origin: .zero, size: size)
+        track = recording.track.map { clips.edited(crop?.applied(to: $0) ?? $0) }
+        self.webcamPlace = webcamPlace
+        self.zooms = zooms
     }
 }
 

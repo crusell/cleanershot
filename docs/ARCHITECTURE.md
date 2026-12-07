@@ -8,15 +8,17 @@ CShot/
 │   ├── CShotApp.swift          MenuBarExtra, menu, Settings window scene
 │   ├── AppModel.swift          All actions: capture, OCR, scrolling, timer, recording, drawer
 │   ├── Settings.swift          Preferences + shortcuts (UserDefaults, security-scoped save folder)
-│   ├── SettingsView.swift      Settings UI and shortcut recorder
+│   ├── SettingsView.swift      Settings UI (sidebar, floating window) and shortcut recorder
 │   └── HotKeys.swift           Global hotkeys (Carbon RegisterEventHotKey)
 ├── Capture/
 │   ├── Capture.swift           Still capture (SCScreenshotManager), filters, Library (files, PNG, clipboard)
 │   ├── SelectionOverlay.swift  Area/window picker overlay
 │   ├── Recorder.swift          Screen recording (SCStream + SCRecordingOutput)
 │   ├── RecordingOverlays.swift Click highlighter and webcam bubble (included in recordings)
-│   ├── PointerRecorder.swift   Notes mouse moves and clicks during a recording
+│   ├── PointerRecorder.swift   Notes mouse moves, clicks, pointer shapes and when keys and scrolling happen
+│   ├── PlainScreen.swift       The screen once more without the pointer, for zoom recordings
 │   ├── WebcamRecorder.swift    Webcam as its own file, for zoom recordings
+│   ├── Sidecar.swift           Names and loads those two extra files
 │   ├── WebcamStyle.swift       Webcam shape, size, corner and behaviour
 │   ├── PointerTrack.swift      That data, kept in an extended attribute of the .mov
 │   ├── ScrollingCapture.swift  Frame loop + controls for scrolling capture
@@ -27,7 +29,13 @@ CShot/
 │   ├── EditorModel.swift       Editing state, undo/redo, crop, background, export
 │   ├── EditorView.swift        Toolbar + canvas
 │   ├── EditorWindow.swift      One window per file
-│   ├── ZoomPlan.swift          Clicks -> smooth camera moves
+│   ├── ZoomPlan.swift          Activity -> zooms -> smooth camera moves (unit-tested)
+│   ├── ZoomLane.swift          Zooms on the timeline
+│   ├── CursorPath.swift        The mouse's path, smoothed for drawing the pointer (unit-tested)
+│   ├── VideoCrop.swift         A recording's crop (unit-tested)
+│   ├── VideoCropView.swift     Crop mode in the video editor
+│   ├── VideoCanvas.swift       Where screen and webcam sit in the video, also when the webcam is moved (unit-tested)
+│   ├── WebcamHandle.swift      Dragging the webcam on the preview
 │   ├── Clips.swift             Parts of a recording: cuts and camera layouts
 │   ├── VideoEffects.swift      Cuts, zoom, background and webcam as an AVVideoComposition (preview and export)
 │   ├── VideoCompositor.swift   Draws each frame
@@ -39,7 +47,7 @@ CShot/
 │   ├── LocalTranscriber.swift  Apple's on-device speech models
 │   ├── Eave.swift              Eave server client and login
 │   ├── SubtitleDrawing.swift   Draws them into a frame
-│   └── SubtitlesView.swift     Settings tab and editor popover
+│   └── SubtitlesView.swift     Settings pane and editor popover
 ├── Tools/
 │   ├── TextRecognizer.swift    Vision OCR
 │   ├── HUD.swift               Toasts and countdown
@@ -78,6 +86,12 @@ The selected area is captured about every 150 ms. Each frame is reduced to a nar
 ## Recording overlays
 
 `Capture.filter` excludes all of CleanerShot's windows **except** those passed in `including`. The webcam bubble (except in zoom recordings, where it gets its own file) and click-ring window are on that list, so they're recorded while the menu, drawer and recording frame are not.
+
+## Zoom recordings
+
+A zoom recording is the `.mov` (pointer included, so it looks right in Finder, Copy and Share), plus what the editor needs: the pointer track and activity in extended attributes, the webcam as `… (webcam).mov`, and the screen without the pointer as `… (no pointer).mov`. If the pointerless file or the pointer shapes are missing (older recordings, a renamed file, a failed second stream), the editor uses the `.mov` as it is and draws no pointer.
+
+Each frame goes: crop → pointer → zoom camera → background and canvas (`VideoCanvas`, which grows when the webcam is moved off the picture) → webcam → subtitles. `ZoomPlan.automatic` decides the zooms from the track, in edited time and within the crop; zooms changed on the timeline replace them (`com.cshot.zooms.v1`, in the original's time like clips). The camera is the same spring simulation either way.
 
 ## Coordinate spaces
 

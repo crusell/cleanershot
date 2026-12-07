@@ -33,6 +33,7 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
     @ObservationIgnored private var frame: NSPanel?
     @ObservationIgnored private var overlays: [RecordingOverlay] = []
     @ObservationIgnored private var pointer: PointerRecorder?
+    @ObservationIgnored private var plain: PlainScreen?
 
     /// Starts recording `rect`. The recorder owns `overlays` from here on and closes them when the recording ends.
     func start(rect: CGRect, on screen: NSScreen, systemAudio: Bool, microphone: Bool, hidingDesktopIcons: Bool,
@@ -69,7 +70,16 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
         outConfig.videoCodecType = .hevc
 
         self.url = url
-        if zoom { pointer = PointerRecorder(rect: rect) }
+        if zoom {
+            pointer = PointerRecorder(rect: rect)
+            // Started first, so it covers the whole recording. Without it the recording still works: the editor then
+            // keeps the pointer that's in the picture.
+            let plainConfig = Capture.configuration(rect, on: screen)
+            plainConfig.width = config.width
+            plainConfig.height = config.height
+            plainConfig.minimumFrameInterval = config.minimumFrameInterval
+            plain = try? await PlainScreen(recording: url, filter: filter, configuration: plainConfig)
+        }
         let stream = SCStream(filter: filter, configuration: config, delegate: self)
         try stream.addRecordingOutput(SCRecordingOutput(configuration: outConfig, delegate: self))
         try await stream.startCapture()
@@ -98,6 +108,8 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
         frame = nil
         _ = pointer?.stop()
         pointer = nil
+        plain?.cancel()   // does nothing once it's finished
+        plain = nil
         overlays.forEach { $0.close() }
         overlays = []
         ticker?.invalidate()
@@ -118,9 +130,18 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
 
     nonisolated func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
         Task { @MainActor in
-            let url = self.url, zoom = self.pointer != nil
+            let url = self.url, zoom = self.pointer != nil, videoStart = self.pointer?.videoStart
             self.stream = nil   // already stopped: ignore another Stop while the webcam file completes
-            if let url { self.pointer?.stop()?.save(to: url) }
+            var track = self.pointer?.stop()
+            let plain = self.plain
+            self.plain = nil
+            if let start = await plain?.finish(), let videoStart, track?.looks.isEmpty == false {
+                track?.plainStart = start - videoStart
+            } else {
+                plain?.cancel()     // no use without pointer pictures
+                track?.looks = []   // the pointer is in the picture: nothing to draw
+            }
+            if let url { track?.save(to: url) }
             for overlay in self.overlays { await overlay.finish() }
             self.cleanUp()
             if let url { self.onFinish?(url, zoom) }

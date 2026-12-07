@@ -68,13 +68,50 @@ nonisolated struct Clips: Codable, Equatable, Sendable {
     mutating func setLayout(_ layout: VideoLayout, _ i: Int) { all[i].layout = layout }
 
     /// Edited time for a moment in the original; nil when it's cut.
-    func edited(_ time: Double) -> Double? {
+    func edited(_ time: Double) -> Double? { Self.edited(time, timeline) }
+
+    private static func edited(_ time: Double, _ timeline: [(start: Double, clip: Clip)]) -> Double? {
         timeline.first { time >= $0.clip.start && time < $0.clip.end }.map { $0.start + time - $0.clip.start }
     }
 
     /// The same, but a cut moment gives where the video continues after it.
     func nearestEdited(_ time: Double) -> Double {
         edited(time) ?? timeline.first { $0.clip.start >= time }?.start ?? editedDuration
+    }
+
+    /// `track` in edited time: what happened in cut parts doesn't count.
+    func edited(_ track: PointerTrack) -> PointerTrack {
+        let timeline = timeline   // once, not for each of many thousand samples
+        func edited(_ time: Double) -> Double? { Self.edited(time, timeline) }
+        func sample(_ s: PointerTrack.Sample) -> PointerTrack.Sample? { edited(s.time).map { .init(time: $0, point: s.point) } }
+        var result = track
+        result.clicks = track.clicks.compactMap(sample)
+        result.moves = track.moves.compactMap(sample)
+        result.keys = track.keys.compactMap(edited)
+        result.scrolls = track.scrolls.compactMap(edited)
+        result.changes = track.changes.map { .init(time: nearestEdited($0.time), look: $0.look) }   // a look taken on in a cut part stays
+        return result
+    }
+
+    /// Hand-made zooms (original time) in edited time: shorter where they span a cut, gone when it's all cut.
+    func edited(_ zooms: [Zoom]) -> [Zoom] {
+        zooms.compactMap { zoom in
+            var z = zoom
+            z.start = nearestEdited(zoom.start)
+            z.end = nearestEdited(zoom.end)
+            return z.end - z.start >= Zooms.shortest - 0.001 ? z : nil
+        }
+    }
+
+    /// Automatic zooms (edited time) in the original's time, to show on the timeline.
+    func original(_ zooms: [Zoom]) -> [Zoom] {
+        zooms.map { zoom in
+            var z = zoom
+            z.start = original(zoom.start)
+            // An end right where a cut begins belongs before the cut, not after it.
+            z.end = max(z.start, original(zoom.end - 0.0001))
+            return z
+        }
     }
 
     func original(_ edited: Double) -> Double {

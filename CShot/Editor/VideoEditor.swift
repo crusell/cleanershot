@@ -3,7 +3,7 @@ import AVKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Edits a recording (cut parts, camera layouts, zoom, background) and exports to MOV, MP4 or GIF.
+/// Edits a recording (cut parts, crop, camera layouts, zoom, background) and exports to MOV, MP4 or GIF.
 final class VideoEditors {
     static let shared = VideoEditors()
     private let windows = FileWindows()
@@ -27,9 +27,25 @@ final class VideoEditorModel {
     @ObservationIgnored private let onExported: (URL) -> Void
     @ObservationIgnored private var refresh: Task<Void, Never>?
     @ObservationIgnored private var observer: Any?
+    @ObservationIgnored private let drawn = DrawnBackground()
 
     private(set) var recording: Recording?   // nil while loading
     private(set) var clips = Clips(duration: 0)
+    /// The part of the screen picture to show; nil for all of it.
+    private(set) var crop: VideoCrop?
+    /// The zooms on the timeline, in the original's time: the user's own if there are any, else the automatic ones.
+    private(set) var zooms: [Zoom] = []
+    @ObservationIgnored private var ownZooms: [Zoom]?
+    /// A zoom has the keyboard, so ⌫ removes that and not a part of the video.
+    var zoomFocused = false
+    var hasOwnZooms: Bool { ownZooms != nil }
+    /// Where the webcam was dragged to; nil for its corner.
+    private(set) var webcamPlace: CGPoint?
+    /// The geometry of what the preview shows.
+    private(set) var canvas: VideoCanvas?
+    /// The whole screen picture at the playhead while crop mode is on.
+    private(set) var cropPicture: CGImage?
+    @ObservationIgnored private var wholeThumbnails: [CGImage] = []
     private(set) var thumbnails: [CGImage] = []
     private(set) var position = 0.0          // playhead, in the original's time
     private(set) var isPlaying = false
@@ -40,7 +56,7 @@ final class VideoEditorModel {
         didSet {
             guard effects != oldValue else { return }
             if recording?.track != nil { Settings.shared.videoEffects = effects }
-            effectsChanged()
+            refreshPreview()
         }
     }
 
@@ -48,7 +64,7 @@ final class VideoEditorModel {
         didSet {
             guard recording != nil, subtitles != oldValue else { return }
             subtitles.save(to: url)
-            effectsChanged()
+            refreshPreview()
         }
     }
     private(set) var subtitleStatus = ""
@@ -57,6 +73,7 @@ final class VideoEditorModel {
 
     var canZoom: Bool { recording?.track?.clicks.isEmpty == false }
     var hasWebcam: Bool { recording?.webcam != nil }
+    var hasPointer: Bool { recording?.plain != nil }
 
     init(url: URL, onExported: @escaping (URL) -> Void) {
         self.url = url
@@ -70,12 +87,15 @@ final class VideoEditorModel {
             // Only zoom recordings start with effects: plain ones stay plain, and an export already has them.
             if recording.track == nil { effects.autoZoom = false; effects.background = false }
             clips = Clips.load(from: url, duration: recording.duration.seconds)
+            crop = VideoCrop.load(from: url)
+            webcamPlace = WebcamPlace.load(from: url)
+            ownZooms = Zooms.load(from: url, duration: recording.duration.seconds)
             subtitles = Subtitles.load(from: url)
             self.recording = recording
             observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] time in
                 MainActor.assumeIsolated { self?.tick(time.seconds) }
             }
-            await show(at: 0)
+            await show()
             await loadThumbnails(recording)
         } catch { status = error.localizedDescription }
     }
@@ -93,8 +113,109 @@ final class VideoEditorModel {
         let count = 14
         let times = (0..<count).map { CMTime(seconds: recording.duration.seconds * (Double($0) + 0.5) / Double(count), preferredTimescale: 600) }
         for await result in gen.images(for: times) {
-            if let image = try? result.image { thumbnails.append(image) }
+            if let image = try? result.image { wholeThumbnails.append(image); thumbnails.append(cropped(image)) }
         }
+    }
+
+    /// `image` is the whole screen picture at any size.
+    private func cropped(_ image: CGImage) -> CGImage {
+        guard let crop else { return image }
+        let w = CGFloat(image.width), h = CGFloat(image.height), r = crop.rect
+        return image.cropping(to: CGRect(x: r.minX * w, y: (1 - r.maxY) * h, width: r.width * w, height: r.height * h).integral) ?? image
+    }
+
+    /// nil: back to the corner from Settings.
+    func moveWebcam(to place: CGPoint?) {
+        guard place != webcamPlace else { return }
+        webcamPlace = place
+        WebcamPlace.save(place, to: url)
+        refreshPreview()
+    }
+
+    // MARK: Zooms
+
+    var canAddZoom: Bool {
+        effects.autoZoom && recording?.track != nil
+            && Zooms.adding(at: position, length: 3, amount: effects.zoom.amount, to: zooms, duration: clips.duration) != nil
+    }
+
+    /// A new zoom at the playhead; returns its number.
+    func addZoom() -> Int? {
+        guard let new = Zooms.adding(at: position, length: 3, amount: effects.zoom.amount, to: zooms, duration: clips.duration) else { return nil }
+        setZooms(new.zooms)
+        return new.index
+    }
+
+    func removeZoom(_ i: Int) {
+        guard zooms.indices.contains(i) else { return }
+        var new = zooms
+        new.remove(at: i)
+        setZooms(new)
+    }
+
+    func moveZoom(_ i: Int, start: Double, end: Double) {
+        guard zooms.indices.contains(i) else { return }
+        setZooms(Zooms.moving(i, in: zooms, start: start, end: end, duration: clips.duration))
+    }
+
+    func setZoom(_ i: Int, amount: CGFloat, focus: CGPoint?) {
+        guard zooms.indices.contains(i) else { return }
+        var new = zooms
+        new[i].amount = min(max(amount, Zooms.amounts.lowerBound), Zooms.amounts.upperBound)
+        new[i].focus = focus
+        setZooms(new)
+    }
+
+    /// Back to the zooms CleanerShot places itself.
+    func automaticZooms() { setZooms(nil) }
+
+    /// From the first change on, the zooms shown are the recording's own.
+    private func setZooms(_ new: [Zoom]?) {
+        guard new != ownZooms else { return }
+        ownZooms = new
+        if let new { zooms = new }
+        Zooms.save(new, to: url)
+        refreshPreview()
+    }
+
+    /// The middle of the picture as shown, in the whole screen's terms.
+    var middle: CGPoint { crop?.whole(CGPoint(x: 0.5, y: 0.5)) ?? CGPoint(x: 0.5, y: 0.5) }
+
+    /// The timeline's picture nearest `time` (in the original).
+    func thumbnail(at time: Double) -> CGImage? {
+        guard !thumbnails.isEmpty else { return nil }
+        return thumbnails[min(max(Int(time / max(clips.duration, 0.001) * Double(thumbnails.count)), 0), thumbnails.count - 1)]
+    }
+
+    // MARK: Crop
+
+    /// Shows the whole picture at the playhead with the crop rectangle on it.
+    func startCropping() {
+        guard let recording, cropPicture == nil else { return }
+        player.pause()
+        isPlaying = false
+        let gen = AVAssetImageGenerator(asset: recording.screen)
+        gen.maximumSize = CGSize(width: 2400, height: 2400)
+        gen.requestedTimeToleranceBefore = .zero
+        gen.requestedTimeToleranceAfter = .zero
+        let time = CMTime(seconds: min(position, max(0, clips.duration - 0.05)), preferredTimescale: 600)
+        Task {
+            for await result in gen.images(for: [time]) {
+                do { cropPicture = try result.image } catch { status = error.localizedDescription }
+            }
+        }
+    }
+
+    func cancelCropping() { cropPicture = nil }
+
+    /// Leaves crop mode with `new` as the crop; nil for the whole picture.
+    func endCropping(_ new: VideoCrop?) {
+        cropPicture = nil
+        guard new != crop else { return }
+        crop = new
+        VideoCrop.save(crop, to: url)
+        thumbnails = wholeThumbnails.map(cropped)
+        refreshPreview()
     }
 
     // MARK: Playback
@@ -150,31 +271,39 @@ final class VideoEditorModel {
         clips.save(to: url)
         player.pause()
         isPlaying = false
-        refresh?.cancel()
-        refresh = Task { await show(at: clips.nearestEdited(position)) }
+        refreshPreview()
     }
 
-    /// Puts the edited video in the player.
-    private func show(at edited: Double) async {
+    /// Puts the edited video in the player, at the playhead.
+    private func show() async {
         guard let recording else { return }
         do {
-            let video = try await EditedVideo(recording, clips)
+            let video = try await EditedVideo(recording, clips, crop: crop, webcamPlace: webcamPlace, zooms: ownZooms)
             let item = AVPlayerItem(asset: video.asset)
-            item.videoComposition = try await effects.composition(for: video, subtitles: visibleSubtitles)
+            let shown = effects.zooms(for: video)
+            item.videoComposition = try await effects.composition(for: video, zooms: shown, subtitles: visibleSubtitles, drawn: drawn)
             guard !Task.isCancelled else { return }
+            canvas = effects.canvas(for: video)
+            zooms = ownZooms ?? clips.original(shown)
             player.replaceCurrentItem(with: item)
-            await player.seek(to: CMTime(seconds: edited, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            await player.seek(to: CMTime(seconds: clips.nearestEdited(position), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         } catch { if !Task.isCancelled { status = error.localizedDescription } }
     }
 
-    func effectsChanged() {
+    func pictureChanged() {
+        drawn.clear()
+        refreshPreview()
+    }
+
+    /// Shows the changed video; if it was playing, it plays on.
+    private func refreshPreview() {
         guard recording != nil else { return }
         refresh?.cancel()
         refresh = Task {
             try? await Task.sleep(for: .milliseconds(100))   // dragging a slider changes it many times a second
             guard !Task.isCancelled else { return }
             let playing = player.rate != 0
-            await show(at: player.currentTime().seconds)
+            await show()
             if playing, !Task.isCancelled { player.play() }
         }
     }
@@ -230,8 +359,9 @@ final class VideoEditorModel {
 
     private func export(ext: String, type: AVFileType) {
         run("Exporting…") { recording, video, composition in
-            // An untouched MOV is copied as is. Anything else is re-encoded, so cut parts are really gone from the file.
-            let untouched = type == .mov && composition == nil && !video.clips.hasCuts
+            // An untouched MOV is copied as is. Anything else is re-encoded, so cut parts and what's cropped away are
+            // really gone from the file.
+            let untouched = type == .mov && composition == nil && !video.clips.hasCuts && video.crop == nil
             guard let session = AVAssetExportSession(asset: untouched ? recording.screen : video.asset,
                                                      presetName: untouched ? AVAssetExportPresetPassthrough : AVAssetExportPresetHEVCHighestQuality)
             else { throw CaptureError.writeFailed }
@@ -257,11 +387,11 @@ final class VideoEditorModel {
         isPlaying = false
         status = message
         isExporting = true
-        let clips = clips, effects = effects, subtitles = visibleSubtitles
+        let clips = clips, crop = crop, place = webcamPlace, zooms = ownZooms, effects = effects, subtitles = visibleSubtitles
         Task {
             do {
-                let video = try await EditedVideo(recording, clips)
-                let out = try await work(recording, video, effects.composition(for: video, subtitles: subtitles))
+                let video = try await EditedVideo(recording, clips, crop: crop, webcamPlace: place, zooms: zooms)
+                let out = try await work(recording, video, effects.composition(for: video, zooms: effects.zooms(for: video), subtitles: subtitles, drawn: drawn))
                 status = "Saved \(out.lastPathComponent)"
                 onExported(out)
             } catch { status = error.localizedDescription }
@@ -277,14 +407,24 @@ private struct VideoEditorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PlayerView(player: model.player)
-            VStack(spacing: 10) {
-                editBar
-                Timeline(model: model).frame(height: 56)
-                exportBar
+            if let picture = model.cropPicture {
+                VideoCropView(picture: picture, crop: model.crop) { model.endCropping($0) } cancel: { model.cancelCropping() }
+            } else {
+                PlayerView(player: model.player)
+                    .overlay {
+                        if let canvas = model.canvas, canvas.webcam != nil, !isCut, model.layout == .overlay, !model.isExporting {
+                            WebcamHandle(canvas: canvas, place: model.webcamPlace) { model.moveWebcam(to: $0) }
+                        }
+                    }
+                VStack(spacing: 10) {
+                    editBar
+                    Timeline(model: model).frame(height: 56)
+                    if model.recording?.track != nil { ZoomLane(model: model).frame(height: 22) }
+                    exportBar
+                }
+                .padding(12)
+                .disabled(model.recording == nil || model.isExporting)
             }
-            .padding(12)
-            .disabled(model.recording == nil || model.isExporting)
         }
         .frame(minWidth: 820, minHeight: 480)
         .task { await model.load() }
@@ -308,12 +448,19 @@ private struct VideoEditorView: View {
                 .disabled(isCut)
                 .help("What the selected part shows")
             }
+            if model.webcamPlace != nil {
+                Button("Webcam to Its Corner", systemImage: "arrow.down.right.circle") { model.moveWebcam(to: nil) }
+                    .labelStyle(.iconOnly)
+                    .help("Put the webcam back in the corner chosen in Settings")
+            }
+            Button("Crop", systemImage: "crop") { model.startCropping() }
+                .help(model.crop == nil ? "Show only a part of the screen" : "Change or remove the crop")
             Button("Split", systemImage: "square.split.2x1") { model.split() }
                 .keyboardShortcut("b")
                 .disabled(!model.canSplit)
                 .help("Split at the playhead (⌘B)")
             Button(isCut ? "Restore Part" : "Delete Part", systemImage: isCut ? "arrow.uturn.backward" : "trash") { model.toggleCut() }
-                .keyboardShortcut(.delete, modifiers: [])
+                .keyboardShortcut(model.zoomFocused ? nil : KeyboardShortcut(.delete, modifiers: []))
                 .disabled(!model.clips.canCut(model.selected))
                 .help(isCut ? "Bring the selected part back" : "Leave the selected part out of the video (⌫). Split first to mark it.")
             Button("Reset") { model.reset() }
@@ -327,7 +474,7 @@ private struct VideoEditorView: View {
         HStack(spacing: 8) {
             Button("Zoom & Look…", systemImage: "wand.and.stars") { showLook.toggle() }
                 .popover(isPresented: $showLook) {
-                    VideoEffectsView(effects: $model.effects, canZoom: model.canZoom, hasWebcam: model.hasWebcam) { model.effectsChanged() }
+                    VideoEffectsView(effects: $model.effects, canZoom: model.canZoom, hasWebcam: model.hasWebcam, hasPointer: model.hasPointer) { model.pictureChanged() }
                 }
             Button("Subtitles…", systemImage: "captions.bubble") { showSubtitles.toggle() }
                 .disabled(model.recording?.hasSound != true)

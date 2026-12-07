@@ -4,18 +4,59 @@ import Carbon.HIToolbox
 struct SettingsView: View {
     @Bindable var settings = Settings.shared
     @Bindable var model: AppModel
+    @Environment(\.dismissWindow) private var dismissWindow
+    @State private var pane = Pane.general
+
+    private enum Pane: String, CaseIterable {
+        case general = "General", shortcuts = "Shortcuts", recording = "Recording", zoom = "Zoom", webcam = "Webcam", subtitles = "Subtitles", sharing = "Sharing"
+
+        var icon: (symbol: String, color: Color) {
+            switch self {
+            case .general: ("gearshape.fill", .gray)
+            case .shortcuts: ("keyboard.fill", .indigo)
+            case .recording: ("record.circle", .red)
+            case .zoom: ("plus.magnifyingglass", .blue)
+            case .webcam: ("web.camera.fill", .green)
+            case .subtitles: ("captions.bubble.fill", .orange)
+            case .sharing: ("link", .teal)
+            }
+        }
+    }
 
     var body: some View {
-        TabView {
-            Tab("General", systemImage: "gearshape") { general }
-            Tab("Recording", systemImage: "record.circle") { recording }
-            Tab("Zoom", systemImage: "plus.magnifyingglass") { zoom }
-            Tab("Webcam", systemImage: "web.camera") { webcam }
-            Tab("Subtitles", systemImage: "captions.bubble") { SubtitleSettings() }
-            Tab("Shortcuts", systemImage: "keyboard") { shortcuts }
-            Tab("Sharing", systemImage: "link") { sharing }
+        NavigationSplitView {
+            List(Pane.allCases, id: \.self, selection: Binding(get: { pane }, set: { pane = $0 ?? pane })) { pane in
+                Label {
+                    Text(pane.rawValue)
+                } icon: {
+                    Image(systemName: pane.icon.symbol).font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
+                        .frame(width: 20, height: 20)
+                        .background(pane.icon.color.gradient, in: .rect(cornerRadius: 5))
+                }
+            }
+            .navigationSplitViewColumnWidth(180)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            Group {
+                switch pane {
+                case .general: general
+                case .shortcuts: shortcuts
+                case .recording: recording
+                case .zoom: zoom
+                case .webcam: webcam
+                case .subtitles: SubtitleSettings()
+                case .sharing: sharing
+                }
+            }
+            .navigationTitle(pane.rawValue)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismissWindow(id: "settings") }.keyboardShortcut(.cancelAction)   // Esc; Return belongs to the text fields
+                }
+            }
         }
-        .frame(width: 580, height: 480)
+        .frame(width: 720, height: 520)
+        .background(FloatingWindow())   // like a dialog: in front until it's closed
     }
 
     private var general: some View {
@@ -82,6 +123,12 @@ struct SettingsView: View {
                 Text("Record with Zoom & Focus")
             } footer: {
                 Text("You can change all of this for a recording afterwards, in the video editor.").font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                PointerOptions(style: $settings.videoEffects.cursor)
+            } footer: {
+                Text("The editor draws the pointer itself: smooth, and sharp when zoomed in. The recording keeps its normal pointer for copying and sharing as it is.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section { VideoBackgroundOptions(effects: $settings.videoEffects) }
             Section { Toggle("Open the video editor when a recording ends", isOn: $settings.editZoomRecordings) }
@@ -187,6 +234,15 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
     }
+}
+
+/// Keeps its window above others. SwiftUI's own `.windowLevel(.floating)` is so high that file panels open behind it.
+private struct FloatingWindow: NSViewRepresentable {
+    final class View: NSView {
+        override func viewDidMoveToWindow() { window?.level = .floating }
+    }
+    func makeNSView(context: Context) -> View { View() }
+    func updateNSView(_ view: View, context: Context) {}
 }
 
 /// Click to record a new key combination; Delete clears it, Esc cancels.

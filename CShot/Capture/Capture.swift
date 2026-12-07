@@ -56,6 +56,10 @@ enum Capture {
         let content = try await shareableContent(onScreenOnly: onScreenOnly)
         let filter = filter(try display(for: screen, in: content), content, including: including,
                             hidingDesktopIcons: hidingDesktopIcons)
+        return (filter, configuration(rect, on: screen))
+    }
+
+    static func configuration(_ rect: CGRect, on screen: NSScreen) -> SCStreamConfiguration {
         let scale = screen.backingScaleFactor
         let config = SCStreamConfiguration()
         config.sourceRect = Geometry.displayLocalRect(rect, screenFrame: screen.frame)
@@ -63,7 +67,7 @@ enum Capture {
         config.height = Int((rect.height * scale).rounded())
         config.captureResolution = .best
         config.colorSpaceName = CGColorSpace.displayP3
-        return (filter, config)
+        return config
     }
 
     /// Captures `rect` (Cocoa global coordinates) on `screen` at native pixel resolution.

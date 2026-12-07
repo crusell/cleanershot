@@ -3,21 +3,28 @@ import CoreImage.CIFilterBuiltins
 
 /// Draws one frame: the screen (zoomed, on its background) and the webcam, arranged by layout. Immutable.
 nonisolated struct FrameRenderer: @unchecked Sendable {
-    let canvas: CGSize
-    /// Where the screen goes, except in split screen.
-    let content: CGRect
+    let layout: VideoCanvas
+    /// The part of the screen video to show, in its pixels; nil for all of it. Nothing outside it is ever drawn.
+    let crop: CGRect?
     let radius: CGFloat
+    /// The screen has rounded corners and a shadow (the background is on).
+    let framed: Bool
     let zoom: CGFloat
     let plan: ZoomPlan?
+    /// Set when the recording has no pointer in the picture.
+    let pointer: PointerDrawing?
     let backdrop: CIImage?
     /// Canvas-sized, for the screen at `content`.
     let shadow: CIImage?
-    let webcamStyle: WebcamStyle
     /// Layouts and when they start, in order.
     let layouts: [(start: Double, layout: VideoLayout)]
     let subtitles: SubtitleDrawing?
 
     private static let transition = 0.45
+
+    var canvas: CGSize { layout.size }
+    /// Where the screen goes, except in split screen.
+    private var content: CGRect { layout.content }
 
     /// Where everything is at one moment. Layout changes glide from one stage to the next.
     private struct Stage {
@@ -39,9 +46,10 @@ nonisolated struct FrameRenderer: @unchecked Sendable {
 
     func render(_ source: CIImage, webcam: CIImage?, at time: Double) -> CIImage {
         let camera = plan?.camera(at: time) ?? ZoomPlan.Camera()
+        let source = crop.map { source.cropped(to: $0).transformed(by: CGAffineTransform(translationX: -$0.minX, y: -$0.minY)) } ?? source
         // No webcam picture (yet): just the screen.
         let stage = webcam == nil ? stage(.screen, camera) : stage(at: time, camera)
-        var picture = screen(source, stage, camera)
+        var picture = screen(source, stage, camera, at: time)
         if let webcam, stage.webcam.height > 4 { picture = add(webcam, stage, over: picture) }
         if let subtitles { picture = subtitles.add(to: picture, at: time) }
         return picture.cropped(to: CGRect(origin: .zero, size: canvas))
@@ -55,16 +63,17 @@ nonisolated struct FrameRenderer: @unchecked Sendable {
     }
 
     private func stage(_ layout: VideoLayout, _ camera: ZoomPlan.Camera) -> Stage {
-        let whole = CGRect(origin: .zero, size: canvas), side = min(canvas.width, canvas.height)
-        let margin = side * 0.035
-        func bubble(_ scale: CGFloat) -> Stage {
-            let height = side * webcamStyle.fraction * scale
-            return Stage(screen: content, webcam: webcamStyle.frame(in: whole, height: height, margin: margin),
-                         webcamRadius: webcamStyle.radius(height: height), border: webcamStyle.border ? height * 0.018 : 0, split: 0)
+        let whole = CGRect(origin: .zero, size: canvas), side = self.layout.side, margin = self.layout.margin
+        let webcamStyle = self.layout.webcam ?? WebcamStyle()
+        func bubble(_ scale: CGFloat, screen: CGRect) -> Stage {
+            let frame = self.layout.webcamFrame(scale: scale)
+            return Stage(screen: screen, webcam: frame, webcamRadius: webcamStyle.radius(height: frame.height),
+                         border: webcamStyle.border ? frame.height * 0.018 : 0, split: 0)
         }
         switch layout {
-        case .overlay: return bubble(webcamStyle.scale(zoomProgress: zoom > 1 ? (camera.scale - 1) / (zoom - 1) : 0))
-        case .screen: return bubble(0)
+        case .overlay: return bubble(webcamStyle.scale(zoomProgress: zoom > 1 ? min((camera.scale - 1) / (zoom - 1), 1) : 0), screen: content)
+        // Without the webcam, room made for it would look lopsided: the screen takes the middle.
+        case .screen: return bubble(0, screen: self.layout.centered)
         case .camera: return Stage(screen: content, webcam: whole, webcamRadius: 0, border: 0, split: 0)
         case .split:
             let area = whole.insetBy(dx: margin, dy: margin)
@@ -79,7 +88,12 @@ nonisolated struct FrameRenderer: @unchecked Sendable {
         }
     }
 
-    private func screen(_ source: CIImage, _ stage: Stage, _ camera: ZoomPlan.Camera) -> CIImage {
+    private func screen(_ source: CIImage, _ stage: Stage, _ camera: ZoomPlan.Camera, at time: Double) -> CIImage {
+        // The camera looks at the screen picture, wherever the layout has put it.
+        var camera = camera
+        camera.center.x += (stage.screen.midX - content.midX) / canvas.width * (1 - stage.split)
+        camera.center.y += (stage.screen.midY - content.midY) / canvas.height * (1 - stage.split)
+        camera = camera.keptInside
         let outer = camera.weakened(1 - stage.split).transform(canvas)
         // Split screen: the same spot, but within the screen's own frame.
         var inner = camera
@@ -94,7 +108,11 @@ nonisolated struct FrameRenderer: @unchecked Sendable {
             .concatenating(CGAffineTransform(translationX: stage.screen.minX, y: stage.screen.minY))
             .concatenating(outer)
         let frame = CGRect(origin: .zero, size: canvas)
-        let video = source.clampedToExtent().transformed(by: place).cropped(to: frame)
+        var video = source.clampedToExtent().transformed(by: place).cropped(to: frame)
+        // The pointer goes the same way in one step, from its own large picture: sharp however far it's zoomed in.
+        if let image = pointer?.image(at: time, on: source.extent.size) {
+            video = image.transformed(by: place, highQualityDownsample: true).cropped(to: frame).composited(over: video)
+        }
         if backdrop == nil, stage.split == 0 { return video }
 
         var below = backdrop?.clampedToExtent().transformed(by: outer).cropped(to: frame) ?? CIImage(color: .black).cropped(to: frame)
@@ -104,7 +122,7 @@ nonisolated struct FrameRenderer: @unchecked Sendable {
                 .concatenating(CGAffineTransform(translationX: stage.screen.minX, y: stage.screen.minY))
             below = shadow.transformed(by: move.concatenating(outer)).composited(over: below)
         }
-        return masked(video, to: stage.screen.applying(outer), radius: (backdrop == nil ? radius * stage.split : radius) * max(outer.a, 0.01), over: below)
+        return masked(video, to: stage.screen.applying(outer), radius: (framed ? radius : radius * stage.split) * max(outer.a, 0.01), over: below)
     }
 
     private func add(_ webcam: CIImage, _ stage: Stage, over picture: CIImage) -> CIImage {
@@ -112,7 +130,7 @@ nonisolated struct FrameRenderer: @unchecked Sendable {
         let fill = max(rect.width / webcam.extent.width, rect.height / webcam.extent.height)
         let image = webcam.clampedToExtent()
             .transformed(by: CGAffineTransform(translationX: -webcam.extent.midX, y: -webcam.extent.midY)
-                .concatenating(CGAffineTransform(scaleX: webcamStyle.mirrored ? -fill : fill, y: fill))
+                .concatenating(CGAffineTransform(scaleX: layout.webcam?.mirrored == true ? -fill : fill, y: fill))
                 .concatenating(CGAffineTransform(translationX: rect.midX, y: rect.midY)), highQualityDownsample: true)
             .cropped(to: rect)
         guard stage.border > 0.5 else { return masked(image, to: rect, radius: stage.webcamRadius, over: picture) }
@@ -133,6 +151,35 @@ nonisolated struct FrameRenderer: @unchecked Sendable {
     }
 }
 
+/// The mouse pointer as the editor draws it: on a smoothed path, in the look it had.
+nonisolated struct PointerDrawing: @unchecked Sendable {
+    private let path: CursorPath
+    /// Each look's picture, moved and scaled so its hot spot is at the origin and its size is in the video's pixels.
+    private let looks: [CIImage?]
+
+    /// nil when `track` has nothing to draw. `source` is the screen video's size.
+    init?(track: PointerTrack, style: CursorStyle, source: CGSize) {
+        guard let path = CursorPath(track: track, style: style) else { return nil }
+        self.path = path
+        looks = track.looks.map { look in
+            guard let image = CIImage(data: look.png), !image.extent.isEmpty else { return nil }
+            let scale = look.size.width / track.area.width * source.width * style.size / image.extent.width
+            let spot = CGPoint(x: look.hotSpot.x / look.size.width * image.extent.width,
+                               y: (1 - look.hotSpot.y / look.size.height) * image.extent.height)
+            return image.transformed(by: CGAffineTransform(scaleX: scale, y: scale).translatedBy(x: -spot.x, y: -spot.y))
+        }
+    }
+
+    /// The pointer at `time`, placed on a screen video of `size`.
+    func image(at time: Double, on size: CGSize) -> CIImage? {
+        let state = path.state(at: time)
+        guard state.opacity > 0.01, let look = looks[state.look] else { return nil }
+        let image = look.transformed(by: CGAffineTransform(translationX: state.point.x * size.width, y: state.point.y * size.height)
+            .scaledBy(x: state.press, y: state.press))
+        return state.opacity > 0.99 ? image : image.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: state.opacity)])
+    }
+}
+
 nonisolated private extension ZoomPlan.Camera {
     /// Moves and scales a picture of `size` so this camera's view fills it.
     func transform(_ size: CGSize) -> CGAffineTransform {
@@ -147,11 +194,6 @@ nonisolated private extension ZoomPlan.Camera {
         let s = 1 + (scale - 1) * weight
         let k = (1 - 1 / s) / (1 - 1 / scale)
         return Self(scale: s, center: CGPoint(x: 0.5 + (center.x - 0.5) * k, y: 0.5 + (center.y - 0.5) * k))
-    }
-
-    var keptInside: Self {
-        let half = 0.5 / scale
-        return Self(scale: scale, center: CGPoint(x: min(max(center.x, half), 1 - half), y: min(max(center.y, half), 1 - half)))
     }
 }
 
