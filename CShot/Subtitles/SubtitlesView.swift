@@ -135,10 +135,11 @@ struct SubtitlesView: View {
             Toggle("Show in the video", isOn: $model.subtitles.inVideo).frame(maxWidth: .infinity, alignment: .leading)
             ScrollView {
                 LazyVStack(spacing: 6) {
-                    ForEach(model.subtitles.cues.indices, id: \.self) { i in
+                    // Each row has its own cue: SwiftUI can redraw a row after its cue is gone from the list.
+                    ForEach(Array(model.subtitles.cues.enumerated()), id: \.offset) { i, cue in
                         HStack(alignment: .firstTextBaseline) {
-                            Button(Duration.seconds(model.subtitles.cues[i].start).formatted(.time(pattern: .minuteSecond))) {
-                                model.seek(model.subtitles.cues[i].start + 0.01)
+                            Button(Duration.seconds(cue.start).formatted(.time(pattern: .minuteSecond))) {
+                                model.seek(cue.start + 0.01)
                             }
                             .buttonStyle(.link).monospacedDigit().help("Go to this moment")
                             TextField("Left out", text: text(i), axis: .vertical).textFieldStyle(.roundedBorder)

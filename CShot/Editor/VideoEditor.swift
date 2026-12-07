@@ -537,10 +537,10 @@ private struct Timeline: View {
                             .frame(width: geo.size.width / CGFloat(model.thumbnails.count), height: geo.size.height).clipped()
                     }
                 }
-                ForEach(model.clips.all.indices, id: \.self) { i in
-                    part(model.clips.all[i], selected: i == model.selected)
-                        .frame(width: max(2, model.clips.all[i].length * scale - 2), height: geo.size.height)
-                        .offset(x: model.clips.all[i].start * scale + 1)
+                ForEach(Array(model.clips.all.enumerated()), id: \.offset) { i, clip in
+                    part(clip, selected: i == model.selected)
+                        .frame(width: max(2, clip.length * scale - 2), height: geo.size.height)
+                        .offset(x: clip.start * scale + 1)
                 }
                 Capsule().fill(.red).frame(width: 3, height: geo.size.height + 8)
                     .offset(x: model.position * scale - 1.5, y: -4)

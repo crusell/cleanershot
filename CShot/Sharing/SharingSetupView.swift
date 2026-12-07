@@ -235,10 +235,10 @@ struct SharingSetupView: View {
             EmptyView()
         } extra: {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(setup.steps.indices, id: \.self) { i in
+                ForEach(Array(setup.steps.enumerated()), id: \.offset) { _, step in
                     HStack(spacing: 10) {
-                        StepIcon(state: setup.steps[i].state)
-                        Text(setup.steps[i].title)
+                        StepIcon(state: step.state)
+                        Text(step.title)
                     }
                 }
                 if let left = setup.waitLeft { waiting(left) }
