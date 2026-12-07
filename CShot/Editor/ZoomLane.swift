@@ -1,37 +1,28 @@
 import SwiftUI
 
 /// The zooms under the timeline: click one to change it, drag it to move it, drag its ends to resize it.
-/// Untouched, they're the automatic ones; any change makes them the recording's own until "Automatic" brings those back.
+/// Untouched, they're the automatic ones; any change makes them the recording's own until "Automatic Zooms" brings those back.
 struct ZoomLane: View {
     let model: VideoEditorModel
     /// The zoom being dragged as it was when the drag began, and which end is held (-1 start, 1 end, 0 all of it).
     @State private var held: (zoom: Zoom, end: Int)?
-    @State private var details: Int?
     @FocusState private var focused: Int?
 
+    /// As wide as the timeline above it, so a zoom sits right under what it shows.
     var body: some View {
-        HStack(spacing: 8) {
-            GeometryReader { geo in
-                let scale = geo.size.width / max(model.clips.duration, 0.001)
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 6).fill(.quaternary)
-                    if model.zooms.isEmpty {
-                        Text(model.effects.autoZoom ? "No zooms" : "Zoom is off").font(.caption2).foregroundStyle(.tertiary).frame(maxWidth: .infinity)
-                    }
-                    ForEach(Array(model.zooms.enumerated()), id: \.offset) { i, zoom in
-                        block(i, zoom, width: max(8, (zoom.end - zoom.start) * scale), scale: scale).offset(x: zoom.start * scale)
-                    }
+        GeometryReader { geo in
+            let scale = geo.size.width / max(model.clips.duration, 0.001)
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 6).fill(.quaternary)
+                if model.zooms.isEmpty {
+                    Text(model.effects.autoZoom ? "No zooms" : "Zoom is off").font(.caption2).foregroundStyle(.tertiary).frame(maxWidth: .infinity)
                 }
-                .coordinateSpace(.named("lane"))
+                ForEach(Array(model.zooms.enumerated()), id: \.offset) { i, zoom in
+                    block(i, zoom, width: max(8, (zoom.end - zoom.start) * scale), scale: scale).offset(x: zoom.start * scale)
+                }
             }
-            AddZoomButton(model: model) { details = $0 }
-            Button("Automatic") { details = nil; model.automaticZooms() }
-                .disabled(!model.hasOwnZooms)
-                .help("Throw away your changes to the zooms and let CleanerShot place them again")
+            .coordinateSpace(.named("lane"))
         }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.glass)
-        .controlSize(.small)
         .onChange(of: focused) { model.zoomFocused = focused != nil }
     }
 
@@ -43,7 +34,7 @@ struct ZoomLane: View {
             model.moveZoom(i, start: zoom.start + by, end: zoom.end + by)
         }
         return RoundedRectangle(cornerRadius: 5)
-            .fill(Color.accentColor.opacity(i == details ? 0.95 : 0.55))
+            .fill(Color.accentColor.opacity(i == model.openZoom ? 0.95 : 0.55))
             .overlay {
                 if width > 34 { Text("\(amount)×").font(.caption2.monospacedDigit()).foregroundStyle(.white) }
             }
@@ -58,7 +49,7 @@ struct ZoomLane: View {
                     }
                     guard let held, abs(drag.translation.width) > 2 else { return }
                     let by = drag.translation.width / scale
-                    details = nil
+                    model.openZoom = nil
                     var start = held.zoom.start, end = held.zoom.end
                     if held.end <= 0 { start += by }
                     if held.end >= 0 { end += by }
@@ -69,10 +60,10 @@ struct ZoomLane: View {
                 }
                 .onEnded { drag in
                     held = nil
-                    if abs(drag.translation.width) <= 2 { details = details == i ? nil : i }   // a click
+                    if abs(drag.translation.width) <= 2 { model.openZoom = model.openZoom == i ? nil : i }   // a click
                 })
-            .popover(isPresented: Binding(get: { details == i }, set: { if !$0, details == i { details = nil } }), arrowEdge: .top) {
-                ZoomDetails(model: model, index: i) { details = nil }
+            .popover(isPresented: Binding(get: { model.openZoom == i }, set: { if !$0, model.openZoom == i { model.openZoom = nil } }), arrowEdge: .top) {
+                ZoomDetails(model: model, index: i) { model.openZoom = nil }
             }
             .focusable()
             .focused($focused, equals: i)
@@ -80,26 +71,30 @@ struct ZoomLane: View {
                 let by = direction == .left ? -0.1 : direction == .right ? 0.1 : 0
                 if by != 0 { model.moveZoom(i, start: zoom.start + by, end: zoom.end + by) }
             }
-            .onDeleteCommand { details = nil; model.removeZoom(i) }
+            .onDeleteCommand { model.openZoom = nil; model.removeZoom(i) }
             .help("Click to change this zoom, drag to move it, drag an end to make it longer or shorter")
             .accessibilityElement()
             .accessibilityLabel("Zoom \(i + 1)")
             .accessibilityValue("\(seconds(zoom.start)) to \(seconds(zoom.end)) seconds, \(amount) times")
             .accessibilityAdjustableAction(step)
-            .accessibilityAction(named: "Change") { details = i }
-            .accessibilityAction(named: "Remove") { details = nil; model.removeZoom(i) }
+            .accessibilityAction(named: "Change") { model.openZoom = i }
+            .accessibilityAction(named: "Remove") { model.openZoom = nil; model.removeZoom(i) }
     }
 }
 
-/// On its own because it follows the playhead: the lane isn't redrawn on every tick.
-private struct AddZoomButton: View {
+/// For the editor's toolbar.
+struct ZoomButtons: View {
     let model: VideoEditorModel
-    let added: (Int?) -> Void
 
     var body: some View {
-        Button("Add Zoom", systemImage: "plus.magnifyingglass") { added(model.addZoom()) }
+        Button("Add Zoom", systemImage: "plus.magnifyingglass") { model.openZoom = model.addZoom() }
+            .labelStyle(.iconOnly)
             .disabled(!model.canAddZoom)
             .help("Zoom in at the playhead")
+        Button("Automatic Zooms", systemImage: "wand.and.sparkles") { model.openZoom = nil; model.automaticZooms() }
+            .labelStyle(.iconOnly)
+            .disabled(!model.hasOwnZooms)
+            .help("Throw away your changes to the zooms and let CleanerShot place them again")
     }
 }
 

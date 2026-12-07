@@ -122,6 +122,7 @@ final class Settings {
 
     /// Zoom, background and webcam look. The video editor starts with these and remembers changes here.
     var videoEffects: VideoEffects { didSet { d.set(try? JSONEncoder().encode(videoEffects), forKey: "videoEffects") } }
+    var exportQuality: ExportQuality { didSet { d.set(exportQuality.rawValue, forKey: "exportQuality") } }
     var editZoomRecordings: Bool { didSet { d.set(editZoomRecordings, forKey: "editZoomRecordings") } }
 
     var subtitleEngine: SubtitleEngine { didSet { d.set(subtitleEngine.rawValue, forKey: "subtitleEngine") } }
@@ -177,6 +178,7 @@ final class Settings {
         highlightClicks = d.bool(forKey: "highlightClicks")
         showWebcam = d.bool(forKey: "showWebcam")
         videoEffects = d.data(forKey: "videoEffects").flatMap { try? JSONDecoder().decode(VideoEffects.self, from: $0) } ?? VideoEffects()
+        exportQuality = d.string(forKey: "exportQuality").flatMap(ExportQuality.init) ?? .medium
         editZoomRecordings = d.bool(forKey: "editZoomRecordings")
         subtitleEngine = d.string(forKey: "subtitleEngine").flatMap(SubtitleEngine.init) ?? .mac
         subtitleLanguage = d.string(forKey: "subtitleLanguage") ?? ""

@@ -20,6 +20,24 @@ final class VideoEditors {
     }
 }
 
+/// How large MOV and MP4 exports get. GIFs have their own size.
+enum ExportQuality: String, CaseIterable {
+    case high, medium, small
+
+    var title: String {
+        switch self {
+        case .high: "High (up to 4K)"
+        case .medium: "Medium (1080p)"
+        case .small: "Small (1080p, 30 fps)"
+        }
+    }
+    var fps: Int32 { self == .small ? 30 : 60 }
+    /// The 1080p one fits any shape within 1920 (tall ones too) and never enlarges.
+    var preset: String { self == .high ? AVAssetExportPresetHEVCHighestQuality : AVAssetExportPresetHEVC1920x1080 }
+    /// A video of this size is fine as it is.
+    func allows(_ size: CGSize) -> Bool { self == .high || (self == .medium && max(size.width, size.height) <= 1920) }
+}
+
 @Observable
 final class VideoEditorModel {
     let url: URL
@@ -35,9 +53,11 @@ final class VideoEditorModel {
     private(set) var crop: VideoCrop?
     /// The zooms on the timeline, in the original's time: the user's own if there are any, else the automatic ones.
     private(set) var zooms: [Zoom] = []
-    @ObservationIgnored private var ownZooms: [Zoom]?
+    private var ownZooms: [Zoom]?
     /// A zoom has the keyboard, so ⌫ removes that and not a part of the video.
     var zoomFocused = false
+    /// The zoom whose details are open.
+    var openZoom: Int?
     var hasOwnZooms: Bool { ownZooms != nil }
     /// Where the webcam was dragged to; nil for its corner.
     private(set) var webcamPlace: CGPoint?
@@ -358,12 +378,13 @@ final class VideoEditorModel {
     func exportMP4() { export(ext: "mp4", type: .mp4) }
 
     private func export(ext: String, type: AVFileType) {
-        run("Exporting…") { recording, video, composition in
+        let quality = Settings.shared.exportQuality
+        run("Exporting…", fps: quality.fps) { recording, video, composition in
             // An untouched MOV is copied as is. Anything else is re-encoded, so cut parts and what's cropped away are
             // really gone from the file.
-            let untouched = type == .mov && composition == nil && !video.clips.hasCuts && video.crop == nil
+            let untouched = type == .mov && composition == nil && !video.clips.hasCuts && video.crop == nil && quality.allows(video.source.size)
             guard let session = AVAssetExportSession(asset: untouched ? recording.screen : video.asset,
-                                                     presetName: untouched ? AVAssetExportPresetPassthrough : AVAssetExportPresetHEVCHighestQuality)
+                                                     presetName: untouched ? AVAssetExportPresetPassthrough : quality.preset)
             else { throw CaptureError.writeFailed }
             session.videoComposition = composition
             let out = Library.newURL(ext: ext)
@@ -381,7 +402,7 @@ final class VideoEditorModel {
         }
     }
 
-    private func run(_ message: String, _ work: @escaping (Recording, EditedVideo, AVVideoComposition?) async throws -> URL) {
+    private func run(_ message: String, fps: Int32 = 60, _ work: @escaping (Recording, EditedVideo, AVVideoComposition?) async throws -> URL) {
         guard let recording, !isExporting else { return }
         player.pause()
         isPlaying = false
@@ -391,7 +412,7 @@ final class VideoEditorModel {
         Task {
             do {
                 let video = try await EditedVideo(recording, clips, crop: crop, webcamPlace: place, zooms: zooms)
-                let out = try await work(recording, video, effects.composition(for: video, zooms: effects.zooms(for: video), subtitles: subtitles, drawn: drawn))
+                let out = try await work(recording, video, effects.composition(for: video, zooms: effects.zooms(for: video), subtitles: subtitles, drawn: drawn, fps: fps))
                 status = "Saved \(out.lastPathComponent)"
                 onExported(out)
             } catch { status = error.localizedDescription }
@@ -402,6 +423,7 @@ final class VideoEditorModel {
 
 private struct VideoEditorView: View {
     @Bindable var model: VideoEditorModel
+    @Bindable private var settings = Settings.shared
     @State private var showLook = false
     @State private var showSubtitles = false
 
@@ -426,7 +448,7 @@ private struct VideoEditorView: View {
                 .disabled(model.recording == nil || model.isExporting)
             }
         }
-        .frame(minWidth: 820, minHeight: 480)
+        .frame(minWidth: 900, minHeight: 480)
         .task { await model.load() }
         .onDisappear { model.close() }
     }
@@ -440,6 +462,7 @@ private struct VideoEditorView: View {
             Text("\(time(model.clips.nearestEdited(model.position))) / \(time(model.clips.editedDuration))")
                 .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
             Spacer()
+            if model.recording?.track != nil { ZoomButtons(model: model) }
             if model.hasWebcam {
                 Picker("Layout", selection: $model.layout) {
                     ForEach(VideoLayout.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -482,6 +505,12 @@ private struct VideoEditorView: View {
                 .popover(isPresented: $showSubtitles) { SubtitlesView(model: model) }
             Text(model.status).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             Spacer()
+            Picker("Quality", selection: $settings.exportQuality) {
+                ForEach(ExportQuality.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .labelsHidden()
+            .fixedSize()
+            .help("Size and quality of MOV and MP4 exports. The recording itself isn't changed.")
             Button("Save MOV") { model.saveMOV() }
             Button("Export MP4") { model.exportMP4() }
             Button("Export GIF") { model.exportGIF() }

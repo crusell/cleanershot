@@ -31,9 +31,9 @@ struct VideoEffects: Codable, Equatable {
     }
 
     /// The effects for `video`, or nil when there's nothing to apply. `zooms` come from `zooms(for:)`, `subtitles` are
-    /// in edited time.
-    func composition(for video: EditedVideo, zooms: [Zoom], subtitles: [Cue], drawn: DrawnBackground) async throws -> AVVideoComposition? {
-        guard background || !zooms.isEmpty || video.webcam != nil || !subtitles.isEmpty || video.drawsPointer || video.crop != nil,
+    /// in edited time. Fewer than 60 frames a second count as something to apply.
+    func composition(for video: EditedVideo, zooms: [Zoom], subtitles: [Cue], drawn: DrawnBackground, fps: Int32 = 60) async throws -> AVVideoComposition? {
+        guard background || !zooms.isEmpty || video.webcam != nil || !subtitles.isEmpty || video.drawsPointer || video.crop != nil || fps != 60,
               video.screen != kCMPersistentTrackID_Invalid else { return nil }
         let duration = try await video.asset.load(.duration)
 
@@ -53,9 +53,9 @@ struct VideoEffects: Codable, Equatable {
                                      subtitles: subtitles.isEmpty ? nil : SubtitleDrawing(subtitles, canvas: canvas))
         let instruction = EffectsInstruction(timeRange: CMTimeRange(start: .zero, duration: duration), screen: video.screen,
                                              webcam: video.webcam, renderer: renderer)
-        // A still screen records few frames; render a steady 60 so the camera moves smoothly over it.
+        // A still screen records few frames; render a steady rate so the camera moves smoothly over it.
         return AVVideoComposition(configuration: .init(
-            customVideoCompositorClass: EffectsCompositor.self, frameDuration: CMTime(value: 1, timescale: 60),
+            customVideoCompositorClass: EffectsCompositor.self, frameDuration: CMTime(value: 1, timescale: fps),
             instructions: [instruction], renderSize: canvas, sourceTrackIDForFrameTiming: kCMPersistentTrackID_Invalid))
     }
 
