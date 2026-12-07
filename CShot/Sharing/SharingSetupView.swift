@@ -174,7 +174,7 @@ struct SharingSetupView: View {
 
     private var replaceStep: some View {
         Card(number: nil, title: "CleanerShot sharing already exists in this account",
-             detail: "Reconnect to keep using it from this Mac: the same bucket and domain, and every link keeps working. Other Macs then need a new setup code. Or paste another Mac's setup code instead.") {
+             detail: "Reconnect to keep using it from this Mac: the same bucket and domain, and every link keeps working. \(setup.keptSecret == nil ? "Other Macs then need a new setup code." : "Other Macs stay connected.") Or paste another Mac's setup code instead.") {
             Image(systemName: "arrow.triangle.2.circlepath").font(.title2).foregroundStyle(.tint)
         } extra: {
             Button("Remove Everything from Cloudflare…", role: .destructive) { confirmRemove() }

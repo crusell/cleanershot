@@ -24,6 +24,7 @@ struct DrawerActions {
     let copy: (DrawerItem) -> Void
     let pin: (DrawerItem) -> Void
     let share: (DrawerItem) -> Void
+    let cancelShare: (DrawerItem) -> Void
     let unshare: (DrawerItem) -> Void
 }
 
@@ -31,6 +32,8 @@ struct DrawerActions {
 @Observable
 final class DrawerStore {
     private(set) var items: [DrawerItem] = []
+    /// Files being uploaded and how far they are, 0...1.
+    var uploads: [URL: Double] = [:]
 
     @ObservationIgnored private let saveURL: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]

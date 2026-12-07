@@ -32,16 +32,16 @@ Set up once, then connect your other Macs with a **setup code**. No Cloudflare t
 
 The code holds the Worker address and the upload secret, so treat it like a password. Universal Clipboard or AirDrop are good ways to move it.
 
-If you run the full setup again on an account that already has the Worker, CleanerShot asks first. Redeploying gives the Worker a new secret, so every other Mac then needs the new setup code. Existing links keep working.
+If you run the full setup again on an account that already has the Worker, CleanerShot asks first. If this Mac is already connected to that address, the Worker keeps its upload secret and your other Macs stay connected. Otherwise it gets a new secret, and every other Mac needs the new setup code. Existing links keep working.
 
 ## Reconnect or remove
 
-- **Reconnect:** if the setup finds CleanerShot's Worker already in your account, choose **Reconnect This Mac**. It keeps the same bucket and domain, and every existing link keeps working; it only rotates the upload secret, so other Macs need a new setup code. Settings › Sharing also offers a reconnect when this Mac can't read its secret, for example after switching between differently signed builds.
+- **Reconnect:** if the setup finds CleanerShot's Worker already in your account, choose **Reconnect This Mac**. It keeps the same bucket and domain, and every existing link keeps working; the upload secret only changes if this Mac doesn't have it, and then other Macs need a new setup code. To force a new secret, disconnect first. Settings › Sharing also offers a reconnect when this Mac can't read its secret, for example after switching between differently signed builds.
 - **Remove:** **Remove Everything from Cloudflare…** in the setup (after pasting a token) detaches the domain, deletes the Worker, deletes every shared file and the bucket, and disconnects this Mac. All links stop working.
 
 The setup window floats above other windows while you copy the token, and the shrink button turns it into a slim bar you can expand again.
 
 ## Limits
 
-- Uploads are capped by Cloudflare's request body limit: 100 MB on the Free plan.
+- Cloudflare caps a request at 100 MB on the Free plan, so CleanerShot sends files over 16 MB in parts. A Worker set up before 0.8.3 can't take parts: choose **Set Up Again…** and **Reconnect This Mac** to update it. Until then, files over 100 MB are refused.
 - Anyone with a link can open it. IDs are random (about 58 bits), and pages are marked `noindex`.

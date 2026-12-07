@@ -262,8 +262,16 @@ final class SharingSetup {
         }
     }
 
-    /// Deploys the Worker. If one already exists (another Mac set it up), asks first: redeploying gives it a new
-    /// secret, which disconnects those Macs until they get the new setup code.
+    /// When this Mac is already connected to the chosen address, the Worker keeps its secret: other Macs stay connected.
+    var keptSecret: String? {
+        let account = ShareAccount.shared
+        if let hostname { return account.secret(for: hostname) }
+        guard let host = account.endpoint?.host(), host.hasPrefix("\(Self.workerName)."), host.hasSuffix(".workers.dev") else { return nil }
+        return account.secret(for: host)
+    }
+
+    /// Deploys the Worker. If one already exists, asks first: unless this Mac has its secret, redeploying gives it a
+    /// new one, which disconnects other Macs until they get the new setup code.
     func deploy(replacing: Bool = false) async {
         guard let account else { return }
         let api = api
@@ -271,7 +279,7 @@ final class SharingSetup {
             phase = .replaceExisting
             return
         }
-        let uploadToken = Self.randomToken()
+        let uploadToken = keptSecret ?? Self.randomToken()
         begin(Self.deploySteps, removing: false)
         phase = .deploying
         do {

@@ -12,12 +12,13 @@ final class AppModel {
         open: { [weak self] in self?.open($0) },
         copy: { [weak self] item in Task { await self?.copy(item) } },
         pin: { PinWindows.shared.pin($0.url) },
-        share: { [weak self] item in Task { await self?.share(item) } },
+        share: { [weak self] in self?.share($0) },
+        cancelShare: { [weak self] in self?.uploads[$0.url]?.cancel() },
         unshare: { [weak self] item in Task { await self?.unshare(item) } }))
     @ObservationIgnored private var lastArea: (rect: CGRect, display: CGDirectDisplayID)?
     @ObservationIgnored private var isScrolling = false
     @ObservationIgnored private var isStartingRecording = false
-    @ObservationIgnored private var uploading: Set<URL> = []
+    @ObservationIgnored private var uploads: [URL: Task<Void, Never>] = [:]
 
     init() {
         recorder.onFinish = { [weak self] url, zoom in
@@ -169,19 +170,26 @@ final class AppModel {
     // MARK: Sharing
 
     /// Copies the capture's link, uploading it first if needed. Opens the setup guide when sharing isn't set up.
-    private func share(_ item: DrawerItem) async {
+    private func share(_ item: DrawerItem) {
         let account = ShareAccount.shared
         guard account.isConfigured else { return SharingSetupWindow.shared.show() }
         if let link = item.link, (item.linkExpires ?? .distantFuture) > .now { return copyLink(link, of: item) }
-        guard uploading.insert(item.url).inserted else { return }   // already uploading
-        defer { uploading.remove(item.url) }
+        guard uploads[item.url] == nil else { return }   // already uploading
         HUD.toast("Uploading…", symbol: "icloud.and.arrow.up")
-        do {
-            let days = settings.shareExpiryDays
-            let link = try await account.upload(item.url, expiresInDays: days)
-            store.setLink(link, expires: days > 0 ? .now.addingTimeInterval(Double(days) * 86_400) : nil, for: item.url)
-            copyLink(link, of: item)
-        } catch { show(error) }
+        let url = item.url, store = store, days = settings.shareExpiryDays
+        store.uploads[url] = 0
+        uploads[url] = Task {
+            do {
+                let link = try await account.upload(url, expiresInDays: days) { done in
+                    // Late news from a finished upload must not bring its bar back.
+                    Task { @MainActor in if store.uploads[url] != nil { store.uploads[url] = done } }
+                }
+                store.setLink(link, expires: days > 0 ? .now.addingTimeInterval(Double(days) * 86_400) : nil, for: url)
+                copyLink(link, of: item)
+            } catch { if !Task.isCancelled { show(error) } }
+            store.uploads[url] = nil
+            uploads[url] = nil
+        }
     }
 
     private func unshare(_ item: DrawerItem) async {

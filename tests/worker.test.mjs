@@ -2,7 +2,8 @@
 import worker from "../CShot/Sharing/worker.js";
 import assert from "node:assert";
 crypto.subtle.timingSafeEqual = (a, b) => Buffer.from(a).equals(Buffer.from(b));
-const store = new Map();
+const store = new Map(), pending = new Map();
+let uploads = 0;
 const obj = (key, v, body) => ({ key, size: v.data.length, httpEtag: '"e"', httpMetadata: v.http, customMetadata: v.meta,
   writeHttpMetadata: (h) => h.set("Content-Type", v.http.contentType), ...(body ? { body: v.data } : {}) });
 const BUCKET = {
@@ -12,6 +13,15 @@ const BUCKET = {
     const v = store.get(k); if (!v) return null;
     const m = /^bytes=-(\d+)$/.exec(o?.range?.get?.("Range") ?? "");
     return m ? { ...obj(k, { ...v, data: v.data.subarray(-m[1]) }, true), size: v.data.length, range: { suffix: +m[1] } } : obj(k, v, true);
+  },
+  async createMultipartUpload(k, o) { const id = "up" + ++uploads; pending.set(id, { k, o, parts: new Map() }); return { uploadId: id }; },
+  resumeMultipartUpload(k, id) {
+    const p = () => { const u = pending.get(id); if (!u || u.k !== k) throw new Error("no such upload"); return u; };
+    return {
+      async uploadPart(n, body) { p().parts.set(n, Buffer.from(await new Response(body).arrayBuffer())); return { partNumber: n, etag: `e${n}` }; },
+      async complete(list) { const u = p(); store.set(k, { data: Buffer.concat(list.map((x) => { assert.equal(x.etag, `e${x.partNumber}`); return u.parts.get(x.partNumber); })), http: u.o.httpMetadata, meta: u.o.customMetadata }); pending.delete(id); },
+      async abort() { p(); pending.delete(id); },
+    };
   },
   async delete(k) { [].concat(k).forEach((x) => store.delete(x)); },
   async list() { return { objects: [...store].map(([k, v]) => obj(k, v, false)), truncated: false }; },
@@ -46,6 +56,20 @@ const vid = (await r.json()).id; const vh = await (await req(`/${vid}`)).text();
 assert.equal((await req(`/api/${id}`, { method: "DELETE" })).status, 401);
 assert.equal((await req(`/api/${id}`, { method: "DELETE", headers: auth })).status, 200);
 assert.equal((await req(`/${id}`)).status, 404);
+// A large file in parts.
+assert.equal((await req("/api/multipart?name=big.mov&expires=0", { method: "POST" })).status, 401);
+const begin = async () => (await req("/api/multipart?name=big.mov&expires=0", { method: "POST", headers: { ...auth, "Content-Type": "video/quicktime" } })).json();
+const big = await begin(), at = `/api/multipart/${big.id}?upload=${big.upload}`;
+const done = [];
+for (const [i, body] of ["AAA", "BBB", "C"].entries()) done.push(await (await req(`${at}&part=${i + 1}`, { method: "PUT", headers: auth, body })).json());
+assert.equal((await req(`/${big.id}`)).status, 404);   // not there until it's complete
+assert.equal((await req(`${at}&part=0`, { method: "PUT", headers: auth, body: "x" })).status, 400);
+r = await req(at, { method: "POST", headers: auth, body: JSON.stringify(done) });
+assert.equal((await r.json()).url, `https://share.example.com/${big.id}`);
+r = await req(`/${big.id}/raw`); assert.equal(await r.text(), "AAABBBC"); assert.equal(r.headers.get("Content-Type"), "video/quicktime");
+const gone = await begin();
+assert.equal((await req(`/api/multipart/${gone.id}?upload=${gone.upload}`, { method: "DELETE", headers: auth })).status, 200);
+assert.equal(pending.size, 0);
 assert.equal((await req(`/../etc`)).status, 404);
 assert.equal((await req(`/`)).status, 200);
 console.log("worker tests ok");

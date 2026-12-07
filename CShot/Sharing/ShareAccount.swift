@@ -61,23 +61,16 @@ final class ShareAccount {
         token = nil
     }
 
-    /// Uploads a capture and returns its link. `expiresInDays` 0 means never.
-    func upload(_ file: URL, expiresInDays days: Int) async throws -> URL {
+    /// Uploads a capture and returns its link. `expiresInDays` 0 means never. `progress` gets 0...1, off the main thread.
+    func upload(_ file: URL, expiresInDays days: Int, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
         guard let endpoint, let token else { throw ShareError.notConfigured }
-        var comps = URLComponents(url: endpoint.appending(path: "api/upload"), resolvingAgainstBaseURL: false)!
         let expires = days > 0 ? Int(Date.now.timeIntervalSince1970) + days * 86_400 : 0
-        comps.queryItems = [URLQueryItem(name: "name", value: file.lastPathComponent),
-                            URLQueryItem(name: "expires", value: String(expires))]
-        var request = URLRequest(url: comps.url!)
-        request.httpMethod = "PUT"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream",
-                         forHTTPHeaderField: "Content-Type")
-        let (data, response) = try await Self.notLiveIfUnreachable(endpoint) { try await URLSession.shared.upload(for: request, fromFile: file) }
-        try Self.check(response, data)
-        struct Uploaded: Decodable { let url: URL }
-        return try JSONDecoder().decode(Uploaded.self, from: data).url
+        let upload = ShareUpload(endpoint: endpoint, token: token, file: file, expires: expires, progress: progress)
+        return try await Self.notLiveIfUnreachable(endpoint) { try await upload.run() }
     }
+
+    /// This Mac's secret, if it's connected to a Worker at `host`.
+    func secret(for host: String) -> String? { endpoint?.host() == host ? token : nil }
 
     func delete(_ link: URL) async throws {
         guard let endpoint, let token else { throw ShareError.notConfigured }
@@ -113,7 +106,7 @@ final class ShareAccount {
         return (response as? HTTPURLResponse)?.statusCode == 200
     }
 
-    private static func check(_ response: URLResponse, _ data: Data) throws {
+    nonisolated static func check(_ response: URLResponse, _ data: Data) throws {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             if status == 401 { throw ShareError.unauthorized }
@@ -123,8 +116,8 @@ final class ShareAccount {
     }
 }
 
-enum ShareError: LocalizedError {
-    case notConfigured, unauthorized, tooLarge, badCode, server(Int), notLiveYet(String), otherWorker(String)
+nonisolated enum ShareError: LocalizedError {
+    case notConfigured, unauthorized, tooLarge, oldWorker, interrupted, badCode, server(Int), notLiveYet(String), otherWorker(String)
     var errorDescription: String? {
         switch self {
         case .notConfigured: "Sharing isn't set up yet."
@@ -132,7 +125,9 @@ enum ShareError: LocalizedError {
         case .notLiveYet(let host):
             "\(host) isn't reachable from this Mac yet. A new sharing address needs its DNS record and certificate to spread across the internet, which usually takes a few minutes and occasionally up to an hour. Settings › Sharing shows when it's live and can help clear this Mac's DNS cache."
         case .badCode: "That isn't a CleanerShot setup code. Copy it again from Settings › Sharing on the other Mac."
-        case .tooLarge: "This file is too large for your Cloudflare plan (100 MB on Free)."
+        case .tooLarge: "Cloudflare refused this file because it's too large."
+        case .oldWorker: "Files over 100 MB need the new version of your share Worker. In Settings › Sharing, choose Set Up Again and then Reconnect This Mac. Your links keep working."
+        case .interrupted: "The upload was interrupted. Try again."
         case .otherWorker(let host):
             "This link was shared through \(host), which this Mac is no longer connected to. Delete it in that Cloudflare account."
         case .server(let code): "The share Worker returned an error (HTTP \(code))."

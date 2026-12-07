@@ -71,7 +71,8 @@ private struct DrawerCard: View {
                     .padding(6)
                     .allowsHitTesting(false)
             }
-            if hovering { toolbar.transition(.opacity) }
+            if let done = store.uploads[item.url] { UploadBar(done: done) { actions.cancelShare(item) } }
+            else if hovering { toolbar.transition(.opacity) }
         }
         .frame(width: 200, height: 125)
         .clipShape(.rect(cornerRadius: 12))
@@ -86,6 +87,7 @@ private struct DrawerCard: View {
                     .badge(a.beta ? Text("Beta") : nil)
             }
             Divider()
+            if store.uploads[item.url] != nil { Button("Cancel Upload") { actions.cancelShare(item) } }
             if item.link != nil {
                 Button("Delete Shared Link") { actions.unshare(item) }.badge(Text("Beta"))
             }
@@ -94,10 +96,11 @@ private struct DrawerCard: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.isVideo ? "Screen recording" : "Screenshot")
-        .accessibilityValue(item.date.formatted(date: .abbreviated, time: .shortened))
+        .accessibilityValue(store.uploads[item.url].map { "Uploading, \(Int($0 * 100)) percent" } ?? item.date.formatted(date: .abbreviated, time: .shortened))
         .accessibilityAddTraits(.isImage)
         .accessibilityActions {
             ForEach(cardActions) { a in Button(a.title, action: a.run) }
+            if store.uploads[item.url] != nil { Button("Cancel Upload") { actions.cancelShare(item) } }
             Button("Remove from Drawer") { store.remove(item) }
         }
         .task(id: item.id) { thumbnail = await Thumbnail.load(item) }
@@ -156,6 +159,23 @@ private struct DrawerCard: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .padding(3)
         }
+    }
+}
+
+/// Over a card while its capture uploads.
+private struct UploadBar: View {
+    let done: Double
+    let cancel: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView(value: min(max(done, 0), 1)).tint(.white)
+            Text(done, format: .percent.precision(.fractionLength(0))).font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(.white)
+            CardIconButton(symbol: "xmark", title: "Cancel Upload", diameter: 22, action: cancel)
+        }
+        .padding(.leading, 10).padding(.trailing, 3)
+        .background(.black.opacity(0.7))
+        .frame(maxHeight: .infinity, alignment: .bottom)
     }
 }
 

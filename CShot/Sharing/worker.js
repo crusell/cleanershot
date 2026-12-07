@@ -2,6 +2,11 @@
 // Bindings: BUCKET (R2), UPLOAD_TOKEN (secret). Daily cron deletes expired shares.
 //
 //   PUT    /api/upload?name=<file name>&expires=<unix seconds|0>   (Bearer token, body = file) -> { id, url }
+//   Larger files (Cloudflare caps a request at 100 MB on Free), all with the Bearer token:
+//   POST   /api/multipart?name=&expires=             -> { id, upload }
+//   PUT    /api/multipart/<id>?upload=<upload>&part=<1...>   (body = part) -> { partNumber, etag }
+//   POST   /api/multipart/<id>?upload=<upload>       (body = [{ partNumber, etag }]) -> { id, url }
+//   DELETE /api/multipart/<id>?upload=<upload>       gives up
 //   DELETE /api/<id>                                               (Bearer token)
 //   GET    /<id>        viewer page with link previews
 //   GET    /<id>/raw    the file (?download=1 to save it)
@@ -17,6 +22,7 @@ export default {
     if (parts[0] === "api") {
       if (!(await authorized(request, env))) return json({ error: "unauthorized" }, 401);
       if (request.method === "PUT" && parts[1] === "upload") return upload(request, env, url);
+      if (parts[1] === "multipart") return multipart(request, env, url, parts[2]);
       if (request.method === "DELETE" && ID.test(parts[1] ?? "")) {
         await env.BUCKET.delete(parts[1]);
         return json({ deleted: parts[1] });
@@ -59,15 +65,44 @@ async function authorized(request, env) {
 
 async function upload(request, env, url) {
   if (!request.body) return json({ error: "empty body" }, 400);
+  const id = newID();
+  await env.BUCKET.put(id, request.body, metadata(request, url));
+  return json({ id, url: `${url.origin}/${id}` });
+}
+
+async function multipart(request, env, url, id) {
+  if (id === undefined && request.method === "POST") {
+    const key = newID();
+    const started = await env.BUCKET.createMultipartUpload(key, metadata(request, url));
+    return json({ id: key, upload: started.uploadId });
+  }
+  const uploadId = url.searchParams.get("upload");
+  if (!ID.test(id ?? "") || !uploadId) return json({ error: "not found" }, 404);
+  const upload = env.BUCKET.resumeMultipartUpload(id, uploadId);
+  if (request.method === "PUT") {
+    const part = parseInt(url.searchParams.get("part") ?? "", 10);
+    if (!(part >= 1 && part <= 10000) || !request.body) return json({ error: "bad part" }, 400);
+    const { partNumber, etag } = await upload.uploadPart(part, request.body);
+    return json({ partNumber, etag });
+  }
+  if (request.method === "POST") {
+    await upload.complete(await request.json());
+    return json({ id, url: `${url.origin}/${id}` });
+  }
+  if (request.method === "DELETE") {
+    await upload.abort();
+    return json({ aborted: id });
+  }
+  return json({ error: "not found" }, 404);
+}
+
+function metadata(request, url) {
   const name = (url.searchParams.get("name") ?? "capture").slice(0, 200);
   const expires = Math.max(0, parseInt(url.searchParams.get("expires") ?? "0", 10) || 0);
-  const type = request.headers.get("Content-Type") || "application/octet-stream";
-  const id = newID();
-  await env.BUCKET.put(id, request.body, {
-    httpMetadata: { contentType: type },
+  return {
+    httpMetadata: { contentType: request.headers.get("Content-Type") || "application/octet-stream" },
     customMetadata: { name, expires: String(expires), created: String(Math.floor(Date.now() / 1000)) },
-  });
-  return json({ id, url: `${url.origin}/${id}` });
+  };
 }
 
 function newID() {
