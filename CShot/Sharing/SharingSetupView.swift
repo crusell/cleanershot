@@ -91,7 +91,8 @@ struct SharingSetupView: View {
                     case .choose: addressStep
                     case .replaceExisting: replaceStep
                     case .removed: removedCard
-                    case .removing, .failed where setup.lastRunRemoved:
+                    case .removing,
+                         .failed where setup.lastRunRemoved:   // `where` is only for .failed
                         progress(number: nil, title: "Removing from Cloudflare", detail: "Deleting what CleanerShot created in your account.")
                     case .deploying, .failed:
                         progress(number: 4, title: "Setting up", detail: "Usually under a minute. A new domain can take a couple of minutes to go live.")
