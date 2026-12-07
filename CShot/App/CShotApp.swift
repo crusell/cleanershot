@@ -50,6 +50,7 @@ private struct MenuContent: View {
         Divider()
         if !model.recorder.isRecording {
             item(.record)
+            item(.recordZoom)
         }
         Toggle("Record System Audio", isOn: $settings.recordSystemAudio).disabled(model.recorder.isRecording)
         Toggle("Record Microphone", isOn: $settings.recordMicrophone).disabled(model.recorder.isRecording)

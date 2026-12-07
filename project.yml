@@ -13,8 +13,8 @@ settings:
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "Apple Development"
     ENABLE_HARDENED_RUNTIME: YES
-    MARKETING_VERSION: "0.5.5"
-    CURRENT_PROJECT_VERSION: "12"
+    MARKETING_VERSION: "0.6.0"
+    CURRENT_PROJECT_VERSION: "13"
   configs:
     Release:
       CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
@@ -70,7 +70,7 @@ targets:
   CShotTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [CShotTests, CShot/Capture/Geometry.swift, CShot/Capture/Stitcher.swift]
+    sources: [CShotTests, CShot/Capture/Geometry.swift, CShot/Capture/Stitcher.swift, CShot/Capture/PointerTrack.swift, CShot/Editor/ZoomPlan.swift, CShot/Editor/Clips.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cshot.tests

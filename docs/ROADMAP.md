@@ -16,6 +16,8 @@
 - [x] Self-timer, capture previous area, hide desktop icons
 - [x] Recording: countdown, click highlights, webcam overlay, elapsed timer
 - [x] Trim and export recordings to MOV / MP4 / GIF
+- [x] Record with Zoom & Focus: automatic zoom, backgrounds, separate webcam with layouts
+- [x] Cut parts out of a recording
 - [x] Settings: save folder, after-capture actions, customizable shortcuts
 - [x] CI on a self-hosted Mac runner
 

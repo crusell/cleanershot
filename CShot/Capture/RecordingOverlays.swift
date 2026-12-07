@@ -13,7 +13,7 @@ final class ClickHighlighter: RecordingOverlay {
         window = .overlay(screen.frame, level: .screenSaver, content: view)
     }
 
-    var windowID: CGWindowID { CGWindowID(window.windowNumber) }
+    var windowID: CGWindowID? { CGWindowID(window.windowNumber) }
 
     func show() {
         window.orderFrontRegardless()
@@ -55,37 +55,45 @@ final class ClickHighlighter: RecordingOverlay {
     }
 }
 
-/// Round, draggable webcam bubble. It's included in the recording.
+/// Draggable webcam bubble. Captured with the screen, or (`separate`) saved to its own file for zoom recordings.
 final class WebcamBubble: RecordingOverlay {
     private let panel: NSPanel
     private let box = SessionBox()
+    private let recorder: WebcamRecorder?
 
-    init?(near rect: CGRect) async {
+    init?(near rect: CGRect, style: WebcamStyle, separate: Bool) async {
+        recorder = separate ? WebcamRecorder() : nil
         guard await AVCaptureDevice.requestAccess(for: .video),
               let device = AVCaptureDevice.default(for: .video),
               let input = try? AVCaptureDeviceInput(device: device), box.session.canAddInput(input) else { return nil }
         box.session.addInput(input)
+        if let output = recorder?.output, box.session.canAddOutput(output) { box.session.addOutput(output) }
 
-        let size: CGFloat = 180
-        let view = NSView(frame: CGRect(x: 0, y: 0, width: size, height: size))
+        let frame = style.frame(in: rect, height: style.points, margin: 24)
+        let view = NSView(frame: CGRect(origin: .zero, size: frame.size))
         view.wantsLayer = true
-        view.layer?.cornerRadius = size / 2
+        view.layer?.cornerRadius = style.radius(height: frame.height)
         view.layer?.masksToBounds = true
-        view.layer?.borderWidth = 3
+        view.layer?.borderWidth = style.border ? 3 : 0
         view.layer?.borderColor = NSColor.white.withAlphaComponent(0.9).cgColor
         let preview = AVCaptureVideoPreviewLayer(session: box.session)
         preview.videoGravity = .resizeAspectFill
         preview.frame = view.bounds
         preview.connection?.automaticallyAdjustsVideoMirroring = false
-        preview.connection?.isVideoMirrored = true
+        preview.connection?.isVideoMirrored = style.mirrored
         view.layer?.addSublayer(preview)
-        panel = .overlay(CGRect(x: rect.maxX - size - 24, y: rect.minY + 24, width: size, height: size),
-                         level: .floating, clickThrough: false, content: view)
+        panel = .overlay(frame, level: .floating, clickThrough: false, content: view)
         panel.hasShadow = true
         panel.isMovableByWindowBackground = true
     }
 
-    var windowID: CGWindowID { CGWindowID(panel.windowNumber) }
+    var windowID: CGWindowID? { recorder == nil ? CGWindowID(panel.windowNumber) : nil }
+
+    func videoStarted(at uptime: TimeInterval, url: URL) {
+        recorder?.begin(at: uptime, recording: url, clock: box.session.synchronizationClock)
+    }
+
+    func finish() async { await recorder?.finish() }
 
     func show() {
         let box = box
@@ -94,6 +102,7 @@ final class WebcamBubble: RecordingOverlay {
     }
 
     func close() {
+        recorder?.cancel()
         let box = box
         Task.detached { box.stop() }
         panel.orderOut(nil)

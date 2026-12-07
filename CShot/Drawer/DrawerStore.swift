@@ -71,6 +71,7 @@ final class DrawerStore {
 
     func trash(_ item: DrawerItem) {
         try? FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
+        if item.isVideo { try? FileManager.default.trashItem(at: WebcamRecorder.url(for: item.url), resultingItemURL: nil) }
         remove(item)
     }
 

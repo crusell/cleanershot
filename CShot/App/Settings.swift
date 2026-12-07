@@ -44,7 +44,7 @@ struct Shortcut: Codable, Hashable {
 }
 
 enum HotKeyAction: String, CaseIterable, Codable, Identifiable {
-    case captureArea, captureWindow, captureFullscreen, capturePrevious, captureText, scrolling, selfTimer, record, drawer
+    case captureArea, captureWindow, captureFullscreen, capturePrevious, captureText, scrolling, selfTimer, record, recordZoom, drawer
     var id: String { rawValue }
 
     var title: String {
@@ -57,11 +57,12 @@ enum HotKeyAction: String, CaseIterable, Codable, Identifiable {
         case .scrolling: "Scrolling Capture"
         case .selfTimer: "Self-Timer"
         case .record: "Record Screen"
+        case .recordZoom: "Record with Zoom & Focus"
         case .drawer: "Show/Hide Drawer"
         }
     }
 
-    var isBeta: Bool { self == .captureText || self == .scrolling }
+    var isBeta: Bool { [.captureText, .scrolling, .recordZoom].contains(self) }
 
     var symbol: String {
         switch self {
@@ -73,6 +74,7 @@ enum HotKeyAction: String, CaseIterable, Codable, Identifiable {
         case .scrolling: "arrow.up.and.down.text.horizontal"
         case .selfTimer: "timer"
         case .record: "record.circle"
+        case .recordZoom: "plus.magnifyingglass"
         case .drawer: "square.stack"
         }
     }
@@ -87,6 +89,7 @@ enum HotKeyAction: String, CaseIterable, Codable, Identifiable {
         case .captureArea: .hyper(kVK_ANSI_4, "4")
         case .captureWindow: .hyper(kVK_ANSI_5, "5")
         case .record: .hyper(kVK_ANSI_6, "6")
+        case .recordZoom: .hyper(kVK_ANSI_7, "7")
         case .captureText: .hyper(kVK_ANSI_T, "T")
         case .scrolling: .hyper(kVK_ANSI_S, "S")
         case .capturePrevious: .hyper(kVK_ANSI_R, "R")
@@ -103,6 +106,7 @@ final class Settings {
     @ObservationIgnored private let d = UserDefaults.standard
 
     var autoCopy: Bool { didSet { d.set(autoCopy, forKey: "autoCopy") } }
+    var shutterSound: Bool { didSet { d.set(shutterSound, forKey: "shutterSound") } }
     var showDrawerAfterCapture: Bool { didSet { d.set(showDrawerAfterCapture, forKey: "showDrawer") } }
     var openEditorAfterCapture: Bool { didSet { d.set(openEditorAfterCapture, forKey: "openEditor") } }
     var hideDesktopIcons: Bool { didSet { d.set(hideDesktopIcons, forKey: "hideDesktopIcons") } }
@@ -115,6 +119,10 @@ final class Settings {
     var recordCountdown: Bool { didSet { d.set(recordCountdown, forKey: "recordCountdown") } }
     var highlightClicks: Bool { didSet { d.set(highlightClicks, forKey: "highlightClicks") } }
     var showWebcam: Bool { didSet { d.set(showWebcam, forKey: "showWebcam") } }
+
+    /// Zoom, background and webcam look. The video editor starts with these and remembers changes here.
+    var videoEffects: VideoEffects { didSet { d.set(try? JSONEncoder().encode(videoEffects), forKey: "videoEffects") } }
+    var editZoomRecordings: Bool { didSet { d.set(editZoomRecordings, forKey: "editZoomRecordings") } }
 
     /// Days until shared links expire; 0 = never.
     var shareExpiryDays: Int { didSet { d.set(shareExpiryDays, forKey: "shareExpiryDays") } }
@@ -148,8 +156,9 @@ final class Settings {
     private(set) var saveFolder: URL
 
     private init() {
-        d.register(defaults: ["autoCopy": true, "showDrawer": true, "recordCountdown": true, "selfTimerSeconds": 5])
+        d.register(defaults: ["autoCopy": true, "showDrawer": true, "recordCountdown": true, "selfTimerSeconds": 5, "editZoomRecordings": true])
         autoCopy = d.bool(forKey: "autoCopy")
+        shutterSound = d.bool(forKey: "shutterSound")
         showDrawerAfterCapture = d.bool(forKey: "showDrawer")
         openEditorAfterCapture = d.bool(forKey: "openEditor")
         hideDesktopIcons = d.bool(forKey: "hideDesktopIcons")
@@ -161,13 +170,24 @@ final class Settings {
         recordCountdown = d.bool(forKey: "recordCountdown")
         highlightClicks = d.bool(forKey: "highlightClicks")
         showWebcam = d.bool(forKey: "showWebcam")
+        videoEffects = d.data(forKey: "videoEffects").flatMap { try? JSONDecoder().decode(VideoEffects.self, from: $0) } ?? VideoEffects()
+        editZoomRecordings = d.bool(forKey: "editZoomRecordings")
         shareExpiryDays = d.integer(forKey: "shareExpiryDays")
         if let data = d.data(forKey: "shortcuts"), let s = try? JSONDecoder().decode([HotKeyAction: Shortcut].self, from: data) {
-            shortcuts = s
+            // Saved before Record with Zoom & Focus existed: give it its shortcut once, if that's free.
+            var all = s
+            if !d.bool(forKey: "addedZoomShortcut"), let new = HotKeyAction.recordZoom.defaultShortcut, !s.values.contains(new) {
+                all[.recordZoom] = new
+            }
+            shortcuts = all
         } else {
             shortcuts = HotKeyAction.defaultShortcuts
         }
         saveFolder = Self.defaultFolder
+        if !d.bool(forKey: "addedZoomShortcut") {
+            d.set(try? JSONEncoder().encode(shortcuts), forKey: "shortcuts")   // didSet doesn't run in init
+            d.set(true, forKey: "addedZoomShortcut")
+        }
         if let bookmark = d.data(forKey: "saveFolder") {
             var stale = false
             if let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale),

@@ -1,8 +1,9 @@
 import AppKit
 import AVKit
+import SwiftUI
 import UniformTypeIdentifiers
 
-/// Plays a recording with trimming and exports to MOV, MP4 or GIF.
+/// Edits a recording (cut parts, camera layouts, zoom, background) and exports to MOV, MP4 or GIF.
 final class VideoEditors {
     static let shared = VideoEditors()
     private let windows = FileWindows()
@@ -10,124 +11,347 @@ final class VideoEditors {
 
     func open(_ url: URL) {
         windows.show(url) {
-            let vc = VideoEditorController(url: url) { [weak self] in self?.onExported?($0) }
-            let w = NSWindow(contentViewController: vc)
+            let model = VideoEditorModel(url: url) { [weak self] in self?.onExported?($0) }
+            let w = NSWindow(contentViewController: NSHostingController(rootView: VideoEditorView(model: model)))
             w.styleMask = [.titled, .closable, .resizable, .miniaturizable]
-            w.setContentSize(CGSize(width: 900, height: 600))
+            w.setContentSize(CGSize(width: 960, height: 700))
             return w
         }
     }
 }
 
-private final class VideoEditorController: NSViewController {
+@Observable
+final class VideoEditorModel {
     let url: URL
-    private let player: AVPlayer
-    private let playerView = AVPlayerView()
-    private let onExported: (URL) -> Void
-    private let status = NSTextField(labelWithString: "")
-    private var buttons: [NSButton] = []
+    @ObservationIgnored let player = AVPlayer()
+    @ObservationIgnored private let onExported: (URL) -> Void
+    @ObservationIgnored private var refresh: Task<Void, Never>?
+    @ObservationIgnored private var observer: Any?
+
+    private(set) var recording: Recording?   // nil while loading
+    private(set) var clips = Clips(duration: 0)
+    private(set) var thumbnails: [CGImage] = []
+    private(set) var position = 0.0          // playhead, in the original's time
+    private(set) var isPlaying = false
+    private(set) var isExporting = false
+    private(set) var status = ""
+    var selected = 0
+    var effects = Settings.shared.videoEffects {
+        didSet {
+            guard effects != oldValue else { return }
+            if recording?.track != nil { Settings.shared.videoEffects = effects }
+            effectsChanged()
+        }
+    }
+
+    var canZoom: Bool { recording?.track?.clicks.isEmpty == false }
+    var hasWebcam: Bool { recording?.webcam != nil }
 
     init(url: URL, onExported: @escaping (URL) -> Void) {
         self.url = url
-        self.player = AVPlayer(url: url)
         self.onExported = onExported
-        super.init(nibName: nil, bundle: nil)
     }
-    required init?(coder: NSCoder) { fatalError() }
 
-    override func viewWillDisappear() {
-        super.viewWillDisappear()
+    func load() async {
+        guard recording == nil else { return }
+        do {
+            let recording = try await Recording.load(url)
+            // Only zoom recordings start with effects: plain ones stay plain, and an export already has them.
+            if recording.track == nil { effects.autoZoom = false; effects.background = false }
+            clips = Clips.load(from: url, duration: recording.duration.seconds)
+            self.recording = recording
+            observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] time in
+                MainActor.assumeIsolated { self?.tick(time.seconds) }
+            }
+            await show(at: 0)
+            await loadThumbnails(recording)
+        } catch { status = error.localizedDescription }
+    }
+
+    func close() {
         player.pause()
+        if let observer { player.removeTimeObserver(observer) }
+        observer = nil
     }
 
-    override func loadView() {
-        playerView.player = player
-        playerView.controlsStyle = .inline
-        playerView.showsFullScreenToggleButton = true
-
-        func button(_ title: String, _ action: Selector) -> NSButton {
-            let b = NSButton(title: title, target: self, action: action)
-            b.bezelStyle = .glass
-            buttons.append(b)
-            return b
+    private func loadThumbnails(_ recording: Recording) async {
+        let gen = AVAssetImageGenerator(asset: recording.screen)
+        gen.maximumSize = CGSize(width: 200, height: 120)
+        let count = 14
+        let times = (0..<count).map { CMTime(seconds: recording.duration.seconds * (Double($0) + 0.5) / Double(count), preferredTimescale: 600) }
+        for await result in gen.images(for: times) {
+            if let image = try? result.image { thumbnails.append(image) }
         }
-        status.textColor = .secondaryLabelColor
-        let bar = NSStackView(views: [button("Trim", #selector(trim)), status, NSView(),
-                                      button("Save MOV", #selector(saveMOV)), button("Export MP4", #selector(exportMP4)),
-                                      button("Export GIF", #selector(exportGIF))])
-        bar.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
-        bar.setHuggingPriority(.defaultHigh, for: .vertical)
-        let stack = NSStackView(views: [playerView, bar])
-        stack.orientation = .vertical
-        stack.spacing = 0
-        stack.alignment = .leading
-        playerView.translatesAutoresizingMaskIntoConstraints = false
-        bar.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            playerView.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            bar.widthAnchor.constraint(equalTo: stack.widthAnchor),
-        ])
-        view = stack
     }
 
-    /// The trimmed range, or the full duration.
-    private func range() async -> CMTimeRange {
-        let duration = (try? await player.currentItem?.asset.load(.duration)) ?? .zero
-        let item = player.currentItem
-        let start = item?.reversePlaybackEndTime.isValid == true ? item!.reversePlaybackEndTime : .zero
-        let end = item?.forwardPlaybackEndTime.isValid == true ? item!.forwardPlaybackEndTime : duration
-        return CMTimeRange(start: start, end: end)
+    // MARK: Playback
+
+    private func tick(_ edited: Double) {
+        isPlaying = player.rate != 0
+        guard isPlaying else { return }   // while paused the playhead may rest inside a cut part
+        position = clips.original(edited)
+        selected = clips.index(at: min(position, clips.duration - 0.001))
     }
 
-    @objc private func trim() {
-        guard playerView.canBeginTrimming else { return }
-        playerView.beginTrimming { _ in }
+    func playPause() {
+        if player.rate != 0 { player.pause(); isPlaying = false; return }
+        if clips.nearestEdited(position) >= clips.editedDuration - 0.05 { seek(0) }
+        player.play()
+        isPlaying = true
     }
 
-    @objc private func saveMOV() { export(ext: "mov", type: .mov, preset: AVAssetExportPresetPassthrough) }
-    @objc private func exportMP4() { export(ext: "mp4", type: .mp4, preset: AVAssetExportPresetHEVCHighestQuality) }
+    /// `time` is in the original.
+    func seek(_ time: Double) {
+        position = min(max(time, 0), clips.duration)
+        selected = clips.index(at: min(position, clips.duration - 0.001))
+        player.seek(to: CMTime(seconds: clips.nearestEdited(position), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
 
-    private func export(ext: String, type: AVFileType, preset: String) {
-        run("Exporting…") { [self] in
-            let asset = AVURLAsset(url: url)
-            guard let session = AVAssetExportSession(asset: asset, presetName: preset) else { throw CaptureError.writeFailed }
-            session.timeRange = await range()
+    // MARK: Editing
+
+    var canSplit: Bool { clips.canSplit(at: position) }
+
+    func split() {
+        guard let second = clips.split(at: position) else { return }
+        selected = second
+        clips.save(to: url)   // the video itself is the same
+    }
+
+    func toggleCut() {
+        clips.setCut(!clips.all[selected].isCut, selected)
+        clipsChanged()
+    }
+
+    var layout: VideoLayout {
+        get { clips.all[selected].layout }
+        set { clips.setLayout(newValue, selected); clipsChanged() }
+    }
+
+    func reset() {
+        clips = Clips(duration: clips.duration)
+        selected = 0
+        clipsChanged()
+    }
+
+    private func clipsChanged() {
+        clips.save(to: url)
+        player.pause()
+        isPlaying = false
+        refresh?.cancel()
+        refresh = Task { await show(at: clips.nearestEdited(position)) }
+    }
+
+    /// Puts the edited video in the player.
+    private func show(at edited: Double) async {
+        guard let recording else { return }
+        do {
+            let video = try await EditedVideo(recording, clips)
+            let item = AVPlayerItem(asset: video.asset)
+            item.videoComposition = try await effects.composition(for: video)
+            guard !Task.isCancelled else { return }
+            player.replaceCurrentItem(with: item)
+            await player.seek(to: CMTime(seconds: edited, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        } catch { if !Task.isCancelled { status = error.localizedDescription } }
+    }
+
+    func effectsChanged() {
+        guard recording != nil else { return }
+        refresh?.cancel()
+        refresh = Task {
+            try? await Task.sleep(for: .milliseconds(100))   // dragging a slider changes it many times a second
+            guard !Task.isCancelled else { return }
+            let playing = player.rate != 0
+            await show(at: player.currentTime().seconds)
+            if playing, !Task.isCancelled { player.play() }
+        }
+    }
+
+    // MARK: Export
+
+    func saveMOV() { export(ext: "mov", type: .mov) }
+    func exportMP4() { export(ext: "mp4", type: .mp4) }
+
+    private func export(ext: String, type: AVFileType) {
+        run("Exporting…") { recording, video, composition in
+            // An untouched MOV is copied as is. Anything else is re-encoded, so cut parts are really gone from the file.
+            let untouched = type == .mov && composition == nil && !video.clips.hasCuts
+            guard let session = AVAssetExportSession(asset: untouched ? recording.screen : video.asset,
+                                                     presetName: untouched ? AVAssetExportPresetPassthrough : AVAssetExportPresetHEVCHighestQuality)
+            else { throw CaptureError.writeFailed }
+            session.videoComposition = composition
             let out = Library.newURL(ext: ext)
             try await session.export(to: out, as: type)
             return out
         }
     }
 
-    @objc private func exportGIF() {
-        run("Making GIF…") { [self] in
-            let r = await range()
+    func exportGIF() {
+        run("Making GIF…") { _, video, composition in
             let out = Library.newURL(ext: "gif")
-            try await GIFMaker.make(from: url, range: r, to: out)
+            nonisolated(unsafe) let asset = video.asset   // made for this export; nothing changes it
+            try await GIFMaker.make(from: asset, composition: composition, range: CMTimeRange(start: .zero, duration: asset.load(.duration)), to: out)
             return out
         }
     }
 
-    private func run(_ message: String, _ work: @escaping () async throws -> URL) {
-        status.stringValue = message
-        buttons.forEach { $0.isEnabled = false }
+    private func run(_ message: String, _ work: @escaping (Recording, EditedVideo, AVVideoComposition?) async throws -> URL) {
+        guard let recording, !isExporting else { return }
+        player.pause()
+        isPlaying = false
+        status = message
+        isExporting = true
+        let clips = clips, effects = effects
         Task {
             do {
-                let out = try await work()
-                status.stringValue = "Saved \(out.lastPathComponent)"
+                let video = try await EditedVideo(recording, clips)
+                let out = try await work(recording, video, effects.composition(for: video))
+                status = "Saved \(out.lastPathComponent)"
                 onExported(out)
-            } catch {
-                status.stringValue = error.localizedDescription
-            }
-            buttons.forEach { $0.isEnabled = true }
+            } catch { status = error.localizedDescription }
+            isExporting = false
         }
     }
+}
+
+private struct VideoEditorView: View {
+    @Bindable var model: VideoEditorModel
+    @State private var showLook = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PlayerView(player: model.player)
+            VStack(spacing: 10) {
+                editBar
+                Timeline(model: model).frame(height: 56)
+                exportBar
+            }
+            .padding(12)
+            .disabled(model.recording == nil || model.isExporting)
+        }
+        .frame(minWidth: 820, minHeight: 480)
+        .task { await model.load() }
+        .onDisappear { model.close() }
+    }
+
+    private var editBar: some View {
+        HStack(spacing: 8) {
+            Button(model.isPlaying ? "Pause" : "Play", systemImage: model.isPlaying ? "pause.fill" : "play.fill") { model.playPause() }
+                .labelStyle(.iconOnly)
+                .keyboardShortcut(.space, modifiers: [])
+                .help("Play or pause (Space)")
+            Text("\(time(model.clips.nearestEdited(model.position))) / \(time(model.clips.editedDuration))")
+                .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+            Spacer()
+            if model.hasWebcam {
+                Picker("Layout", selection: $model.layout) {
+                    ForEach(VideoLayout.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .fixedSize()
+                .disabled(isCut)
+                .help("What the selected part shows")
+            }
+            Button("Split", systemImage: "square.split.2x1") { model.split() }
+                .keyboardShortcut("b")
+                .disabled(!model.canSplit)
+                .help("Split at the playhead (⌘B)")
+            Button(isCut ? "Restore Part" : "Delete Part", systemImage: isCut ? "arrow.uturn.backward" : "trash") { model.toggleCut() }
+                .keyboardShortcut(.delete, modifiers: [])
+                .disabled(!model.clips.canCut(model.selected))
+                .help(isCut ? "Bring the selected part back" : "Leave the selected part out of the video (⌫). Split first to mark it.")
+            Button("Reset") { model.reset() }
+                .disabled(model.clips.all.count == 1 && model.clips.all[0].layout == .overlay)
+                .help("Undo all splits, deleted parts and layouts")
+        }
+        .buttonStyle(.glass)
+    }
+
+    private var exportBar: some View {
+        HStack(spacing: 8) {
+            Button("Zoom & Look…", systemImage: "wand.and.stars") { showLook.toggle() }
+                .popover(isPresented: $showLook) {
+                    VideoEffectsView(effects: $model.effects, canZoom: model.canZoom, hasWebcam: model.hasWebcam) { model.effectsChanged() }
+                }
+            Text(model.status).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            Spacer()
+            Button("Save MOV") { model.saveMOV() }
+            Button("Export MP4") { model.exportMP4() }
+            Button("Export GIF") { model.exportGIF() }
+        }
+        .buttonStyle(.glass)
+    }
+
+    private var isCut: Bool { model.clips.all[model.selected].isCut }
+
+    private func time(_ t: Double) -> String { Duration.seconds(t).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 1, fractionalSecondsLength: 1))) }
+}
+
+/// The whole recording with its parts: click or drag to move the playhead and select a part. Deleted parts are dimmed.
+private struct Timeline: View {
+    let model: VideoEditorModel
+
+    var body: some View {
+        GeometryReader { geo in
+            let scale = geo.size.width / max(model.clips.duration, 0.001)
+            ZStack(alignment: .topLeading) {
+                HStack(spacing: 0) {
+                    ForEach(model.thumbnails.indices, id: \.self) { i in
+                        Image(decorative: model.thumbnails[i], scale: 1).resizable().scaledToFill()
+                            .frame(width: geo.size.width / CGFloat(model.thumbnails.count), height: geo.size.height).clipped()
+                    }
+                }
+                ForEach(model.clips.all.indices, id: \.self) { i in
+                    part(model.clips.all[i], selected: i == model.selected)
+                        .frame(width: max(2, model.clips.all[i].length * scale - 2), height: geo.size.height)
+                        .offset(x: model.clips.all[i].start * scale + 1)
+                }
+                Capsule().fill(.red).frame(width: 3, height: geo.size.height + 8)
+                    .offset(x: model.position * scale - 1.5, y: -4)
+            }
+            .background(.quaternary, in: .rect(cornerRadius: 8))
+            .contentShape(.rect)
+            .gesture(DragGesture(minimumDistance: 0).onChanged { model.seek($0.location.x / scale) })
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Timeline")
+        .accessibilityValue("\(Int(model.position)) of \(Int(model.clips.duration)) seconds")
+        .accessibilityAdjustableAction { model.seek(model.position + ($0 == .increment ? 1 : -1)) }
+    }
+
+    private func part(_ clip: Clip, selected: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 6)
+            .fill(clip.isCut ? Color.black.opacity(0.75) : .clear)
+            .strokeBorder(selected ? Color.accentColor : .white.opacity(0.5), lineWidth: selected ? 3 : 1)
+            .overlay {
+                if clip.isCut { Image(systemName: "trash").foregroundStyle(.white.opacity(0.7)) }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if model.hasWebcam, !clip.isCut {
+                    Text(clip.layout.title).font(.caption2).lineLimit(1).foregroundStyle(.white)
+                        .padding(.horizontal, 5).padding(.vertical, 1).background(.black.opacity(0.6), in: .capsule).padding(5)
+                }
+            }
+            .clipped()
+    }
+}
+
+private struct PlayerView: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let v = AVPlayerView()
+        v.player = player
+        v.controlsStyle = .none
+        return v
+    }
+    func updateNSView(_ v: AVPlayerView, context: Context) {}
 }
 
 enum GIFMaker {
     /// 15 fps, max 960 px wide, looping.
     @concurrent
-    nonisolated static func make(from source: URL, range: CMTimeRange, to url: URL, fps: Int = 15) async throws {
-        let gen = AVAssetImageGenerator(asset: AVURLAsset(url: source))
+    nonisolated static func make(from asset: AVAsset, composition: AVVideoComposition?, range: CMTimeRange, to url: URL, fps: Int = 15) async throws {
+        let gen = AVAssetImageGenerator(asset: asset)
+        gen.videoComposition = composition
         gen.appliesPreferredTrackTransform = true
         gen.maximumSize = CGSize(width: 960, height: 960)
         let tol = CMTime(value: 1, timescale: CMTimeScale(fps * 2))

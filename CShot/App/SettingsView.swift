@@ -9,6 +9,8 @@ struct SettingsView: View {
         TabView {
             Tab("General", systemImage: "gearshape") { general }
             Tab("Recording", systemImage: "record.circle") { recording }
+            Tab("Zoom", systemImage: "plus.magnifyingglass") { zoom }
+            Tab("Webcam", systemImage: "web.camera") { webcam }
             Tab("Shortcuts", systemImage: "keyboard") { shortcuts }
             Tab("Sharing", systemImage: "link") { sharing }
         }
@@ -38,6 +40,8 @@ struct SettingsView: View {
                 Toggle("Copying its share link", isOn: $settings.removeAfterShare)
             }
             Section("Capture") {
+                Toggle("Play camera shutter sound", isOn: $settings.shutterSound)
+                    .onChange(of: settings.shutterSound) { if settings.shutterSound { Shutter.play() } }
                 Toggle("Hide desktop icons", isOn: $settings.hideDesktopIcons)
                 Picker("Self-timer", selection: $settings.selfTimerSeconds) {
                     ForEach([3, 5, 10], id: \.self) { Text("\($0) seconds").tag($0) }
@@ -59,11 +63,42 @@ struct SettingsView: View {
                 Toggle("Record microphone", isOn: $settings.recordMicrophone)
             }
             Section("Overlays") {
-                Toggle("Show webcam", isOn: $settings.showWebcam)
                 Toggle("Highlight mouse clicks", isOn: $settings.highlightClicks)
             }
             Section {
                 Toggle("3-second countdown before recording", isOn: $settings.recordCountdown)
+            }
+        }
+        .formStyle(.grouped)
+        .disabled(model.recorder.isRecording)
+    }
+
+    private var zoom: some View {
+        Form {
+            Section {
+                ZoomOptions(effects: $settings.videoEffects)
+            } header: {
+                Text("Record with Zoom & Focus")
+            } footer: {
+                Text("You can change all of this for a recording afterwards, in the video editor.").font(.caption).foregroundStyle(.secondary)
+            }
+            Section { VideoBackgroundOptions(effects: $settings.videoEffects) }
+            Section { Toggle("Open the video editor when a recording ends", isOn: $settings.editZoomRecordings) }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var webcam: some View {
+        Form {
+            Section { Toggle("Show webcam in recordings", isOn: $settings.showWebcam) }
+            Section("Look") { WebcamOptions(style: $settings.videoEffects.webcam) }
+            Section {
+                WebcamZoomPicker(style: $settings.videoEffects.webcam)
+            } header: {
+                Text("Record with Zoom & Focus")
+            } footer: {
+                Text("Here the webcam is saved as its own file next to the recording, so it stays in its corner while the screen zooms. In a normal recording, drag the webcam anywhere you like.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

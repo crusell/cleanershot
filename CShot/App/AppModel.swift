@@ -20,7 +20,10 @@ final class AppModel {
     @ObservationIgnored private var uploading: Set<URL> = []
 
     init() {
-        recorder.onFinish = { [weak self] in self?.added($0) }
+        recorder.onFinish = { [weak self] url, zoom in
+            self?.added(url)
+            if zoom, Settings.shared.editZoomRecordings { VideoEditors.shared.open(url) }
+        }
         recorder.onError = { [weak self] in self?.show($0) }
         EditorWindows.shared.onSaved = { [weak self] url in self?.editorSaved(url) }
         VideoEditors.shared.onExported = { [weak self] in self?.added($0) }
@@ -50,7 +53,8 @@ final class AppModel {
         case .captureText: Task { await captureText() }
         case .scrolling: Task { await scrollingCapture() }
         case .selfTimer: Task { await selfTimer() }
-        case .record: Task { await toggleRecording() }
+        case .record: Task { await toggleRecording(zoom: false) }
+        case .recordZoom: Task { await toggleRecording(zoom: true) }
         case .drawer: drawer.toggle()
         }
     }
@@ -118,6 +122,7 @@ final class AppModel {
     }
 
     private func save(_ image: CGImage, scale: CGFloat) async throws {
+        if settings.shutterSound { Shutter.play() }
         let url = Library.newURL(ext: "png")
         let png = try await Library.writePNG(image, scale: scale, to: url)
         if settings.autoCopy { Library.copyToPasteboard(url, data: png) }
@@ -127,7 +132,7 @@ final class AppModel {
 
     // MARK: Recording
 
-    private func toggleRecording() async {
+    private func toggleRecording(zoom: Bool) async {
         if recorder.isRecording { return await recorder.stop() }
         guard !isStartingRecording else { return }
         isStartingRecording = true
@@ -141,14 +146,14 @@ final class AppModel {
             clicks.show()
             overlays.append(clicks)
         }
-        if settings.showWebcam, let cam = await WebcamBubble(near: rect) {
+        if settings.showWebcam, let cam = await WebcamBubble(near: rect, style: settings.videoEffects.webcam, separate: zoom) {
             cam.show()
             overlays.append(cam)
         }
         do {
             try await recorder.start(rect: rect, on: screen, systemAudio: settings.recordSystemAudio,
                                      microphone: settings.recordMicrophone, hidingDesktopIcons: settings.hideDesktopIcons,
-                                     overlays: overlays)
+                                     zoom: zoom, overlays: overlays)
         } catch { show(error) }
     }
 

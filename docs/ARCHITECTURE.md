@@ -15,6 +15,10 @@ CShot/
 │   ├── SelectionOverlay.swift  Area/window picker overlay
 │   ├── Recorder.swift          Screen recording (SCStream + SCRecordingOutput)
 │   ├── RecordingOverlays.swift Click highlighter and webcam bubble (included in recordings)
+│   ├── PointerRecorder.swift   Notes mouse moves and clicks during a recording
+│   ├── WebcamRecorder.swift    Webcam as its own file, for zoom recordings
+│   ├── WebcamStyle.swift       Webcam shape, size, corner and behaviour
+│   ├── PointerTrack.swift      That data, kept in an extended attribute of the .mov
 │   ├── ScrollingCapture.swift  Frame loop + controls for scrolling capture
 │   ├── Stitcher.swift          Scroll-offset detection and stitching (unit-tested)
 │   └── Geometry.swift          Coordinate conversion (unit-tested)
@@ -23,7 +27,12 @@ CShot/
 │   ├── EditorModel.swift       Editing state, undo/redo, crop, background, export
 │   ├── EditorView.swift        Toolbar + canvas
 │   ├── EditorWindow.swift      One window per file
-│   └── VideoEditor.swift       AVPlayerView trimming, MOV/MP4/GIF export
+│   ├── ZoomPlan.swift          Clicks -> smooth camera moves
+│   ├── Clips.swift             Parts of a recording: cuts and camera layouts
+│   ├── VideoEffects.swift      Cuts, zoom, background and webcam as an AVVideoComposition (preview and export)
+│   ├── VideoCompositor.swift   Draws each frame
+│   ├── VideoEffectsView.swift  Zoom, background and webcam options (Settings and editor)
+│   └── VideoEditor.swift       Video editor: timeline, MOV/MP4/GIF export
 ├── Tools/
 │   ├── TextRecognizer.swift    Vision OCR
 │   ├── HUD.swift               Toasts and countdown
@@ -61,7 +70,7 @@ The selected area is captured about every 150 ms. Each frame is reduced to a nar
 
 ## Recording overlays
 
-`Capture.filter` excludes all of CleanerShot's windows **except** those passed in `including`. The webcam bubble and click-ring window are on that list, so they're recorded while the menu, drawer and recording frame are not.
+`Capture.filter` excludes all of CleanerShot's windows **except** those passed in `including`. The webcam bubble (except in zoom recordings, where it gets its own file) and click-ring window are on that list, so they're recorded while the menu, drawer and recording frame are not.
 
 ## Coordinate spaces
 

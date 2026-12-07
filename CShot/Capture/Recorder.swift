@@ -2,10 +2,20 @@ import AppKit
 import AVFoundation
 @preconcurrency import ScreenCaptureKit
 
-/// A window shown during a recording that should be captured with it (webcam, click rings).
+/// A window shown during a recording (webcam, click rings).
 protocol RecordingOverlay: AnyObject {
-    var windowID: CGWindowID { get }
+    /// The window to capture along with the screen; nil keeps it out of the video.
+    var windowID: CGWindowID? { get }
+    /// The video's first frame was taken at this system uptime.
+    func videoStarted(at uptime: TimeInterval, url: URL)
+    /// Completes anything recorded separately.
+    func finish() async
     func close()
+}
+
+extension RecordingOverlay {
+    func videoStarted(at uptime: TimeInterval, url: URL) {}
+    func finish() async {}
 }
 
 /// Screen recording to HEVC .mov via SCRecordingOutput.
@@ -15,31 +25,33 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
     private(set) var elapsed: Duration?
     var isRecording: Bool { elapsed != nil }
     @ObservationIgnored private var ticker: Timer?
-    @ObservationIgnored var onFinish: ((URL) -> Void)?
+    @ObservationIgnored var onFinish: ((URL, _ zoom: Bool) -> Void)?
     @ObservationIgnored var onError: ((Error) -> Void)?
 
     @ObservationIgnored private var stream: SCStream?
     @ObservationIgnored private var url: URL?
     @ObservationIgnored private var frame: NSPanel?
     @ObservationIgnored private var overlays: [RecordingOverlay] = []
+    @ObservationIgnored private var pointer: PointerRecorder?
 
     /// Starts recording `rect`. The recorder owns `overlays` from here on and closes them when the recording ends.
     func start(rect: CGRect, on screen: NSScreen, systemAudio: Bool, microphone: Bool, hidingDesktopIcons: Bool,
-               overlays: [RecordingOverlay] = []) async throws {
+               zoom: Bool, overlays: [RecordingOverlay] = []) async throws {
         self.overlays = overlays
         do {
             try await begin(rect: rect, screen: screen, systemAudio: systemAudio, microphone: microphone,
-                            hidingDesktopIcons: hidingDesktopIcons)
+                            hidingDesktopIcons: hidingDesktopIcons, zoom: zoom)
         } catch {
             cleanUp()
             throw error
         }
     }
 
-    private func begin(rect: CGRect, screen: NSScreen, systemAudio: Bool, microphone: Bool, hidingDesktopIcons: Bool) async throws {
+    private func begin(rect: CGRect, screen: NSScreen, systemAudio: Bool, microphone: Bool, hidingDesktopIcons: Bool,
+                       zoom: Bool) async throws {
         if microphone, !(await AVCaptureDevice.requestAccess(for: .audio)) { throw CaptureError.microphoneDenied }
         // Overlays were just created and may not be composited yet; list all windows so they're found.
-        let (filter, config) = try await Capture.setup(rect, on: screen, including: Set(overlays.map(\.windowID)),
+        let (filter, config) = try await Capture.setup(rect, on: screen, including: Set(overlays.compactMap(\.windowID)),
                                                        hidingDesktopIcons: hidingDesktopIcons, onScreenOnly: overlays.isEmpty)
         let scale = screen.backingScaleFactor
         config.width = Geometry.evenPixels(rect.width, scale: scale)    // HEVC needs even sizes
@@ -56,12 +68,13 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
         outConfig.outputFileType = .mov
         outConfig.videoCodecType = .hevc
 
+        self.url = url
+        if zoom { pointer = PointerRecorder(rect: rect) }
         let stream = SCStream(filter: filter, configuration: config, delegate: self)
         try stream.addRecordingOutput(SCRecordingOutput(configuration: outConfig, delegate: self))
         try await stream.startCapture()
 
         self.stream = stream
-        self.url = url
         let frame = NSPanel.regionFrame(around: rect, color: .systemRed)   // CleanerShot's own, so not recorded
         frame.orderFrontRegardless()
         self.frame = frame
@@ -83,6 +96,8 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
     private func cleanUp() {
         frame?.orderOut(nil)
         frame = nil
+        _ = pointer?.stop()
+        pointer = nil
         overlays.forEach { $0.close() }
         overlays = []
         ticker?.invalidate()
@@ -93,11 +108,22 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
 
     // MARK: Delegates (called off the main thread)
 
+    nonisolated func recordingOutputDidStartRecording(_ recordingOutput: SCRecordingOutput) {
+        let now = ProcessInfo.processInfo.systemUptime
+        Task { @MainActor in
+            self.pointer?.videoStart = now
+            if let url = self.url { self.overlays.forEach { $0.videoStarted(at: now, url: url) } }
+        }
+    }
+
     nonisolated func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
         Task { @MainActor in
-            let url = self.url
+            let url = self.url, zoom = self.pointer != nil
+            self.stream = nil   // already stopped: ignore another Stop while the webcam file completes
+            if let url { self.pointer?.stop()?.save(to: url) }
+            for overlay in self.overlays { await overlay.finish() }
             self.cleanUp()
-            if let url { self.onFinish?(url) }
+            if let url { self.onFinish?(url, zoom) }
         }
     }
 

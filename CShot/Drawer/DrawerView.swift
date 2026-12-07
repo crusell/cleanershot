@@ -106,7 +106,7 @@ private struct DrawerCard: View {
     /// The card's actions, shared by the hover toolbar, context menu and VoiceOver.
     private var cardActions: [CardAction] {
         let (openTitle, openSymbol) = switch item.openKind {
-        case .trim: ("Trim & Export", "scissors")
+        case .trim: ("Edit & Export", "scissors")
         case .annotate: ("Annotate", "pencil.tip")
         case .external: ("Open", "arrow.up.forward.app")
         }

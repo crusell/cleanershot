@@ -36,10 +36,13 @@ Capture an area, a window or the whole screen, record video, and keep everything
 | | |
 |---|---|
 | **Screen recording** | An area or a full display to HEVC `.mov` at 60 fps, with optional system audio and microphone. The elapsed time shows in the menu bar. |
-| **Webcam overlay** | A round, draggable camera bubble that's recorded along with the screen. |
+| **Webcam** | A circle, square or wide camera picture in the corner you choose. With zoom, it stays put, shrinks or hides while the screen zooms. |
+| **Camera layouts** | In a zoom recording, show each part as camera overlay, fullscreen camera, split screen or screen only. |
 | **Click highlights** | A ring appears at every click in the recording. |
 | **Countdown** | An optional 3-second countdown before recording starts. |
-| **Trim & export** | Trim a recording and export it as MOV, MP4 (HEVC) or an animated GIF. |
+| **Record with Zoom & Focus** (Beta) | Zooms in smoothly on your clicks and follows the mouse. Amount, speed and timing are in Settings › Zoom. |
+| **Background** | Put a recording on a gradient or your own picture, with padding, rounded corners and a shadow. |
+| **Cut & export** | Split a recording, delete the parts you don't want, and export it as MOV, MP4 (HEVC) or an animated GIF. |
 
 ### Edit & share
 | | |
@@ -52,7 +55,7 @@ Capture an area, a window or the whole screen, record video, and keep everything
 | **Clipboard** | Screenshots are copied automatically (optional). |
 
 ### Settings
-Save folder, after-capture behaviour (copy / show drawer / open editor), self-timer length, recording overlays and audio, **customizable global shortcuts** (or take over the Mac's own ⇧⌘3, ⇧⌘4 and ⇧⌘5), sharing (setup and link expiry), automatic updates, and launch at login.
+Save folder, after-capture behaviour (copy / show drawer / open editor), camera shutter sound, self-timer length, recording overlays and audio, **customizable global shortcuts** (or take over the Mac's own ⇧⌘3, ⇧⌘4 and ⇧⌘5), sharing (setup and link expiry), automatic updates, and launch at login.
 
 CleanerShot's own UI (overlay, drawer, menu, toasts) is never captured. The webcam bubble and click rings are captured on purpose.
 
@@ -66,6 +69,7 @@ Global hotkeys work from any app and can be changed in **Settings › Shortcuts*
 | Capture Area | <kbd>⌥⇧⌘4</kbd> |
 | Capture Window | <kbd>⌥⇧⌘5</kbd> |
 | Record Screen / Stop | <kbd>⌥⇧⌘6</kbd> |
+| Record with Zoom & Focus / Stop | <kbd>⌥⇧⌘7</kbd> |
 | Capture Previous Area | <kbd>⌥⇧⌘R</kbd> |
 | Scrolling Capture | <kbd>⌥⇧⌘S</kbd> |
 | Capture Text | <kbd>⌥⇧⌘T</kbd> |

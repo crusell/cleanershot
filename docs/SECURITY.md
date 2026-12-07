@@ -33,7 +33,7 @@ CleanerShot handles everything on your screen, so it's built to need as little t
 | Microphone | First recording with *Record Microphone* turned on |
 | Camera | First recording with *Show Webcam* turned on |
 
-CleanerShot doesn't need Accessibility or Input Monitoring. Global hotkeys use `RegisterEventHotKey`, which only receives the specific key combinations CleanerShot registers, not your keystrokes. Click highlighting only observes mouse-button presses (position), and only while a recording with that option is running.
+CleanerShot doesn't need Accessibility or Input Monitoring. Global hotkeys use `RegisterEventHotKey`, which only receives the specific key combinations CleanerShot registers, not your keystrokes. Click highlighting only observes mouse-button presses (position), and only while a recording with that option is running. *Record with Zoom & Focus* also notes mouse positions and clicks (no keystrokes) while it records. They are stored on your Mac in an extended attribute of the recording (`com.cshot.pointer.v1`); exports and shared links don't contain them. With the webcam on, it saves the camera picture as a separate `… (webcam).mov` next to the recording. Deleted parts stay in the original recording but are re-encoded out of exports.
 
 ## Distribution
 
