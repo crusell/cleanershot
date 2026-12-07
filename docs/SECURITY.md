@@ -4,7 +4,7 @@ CleanerShot handles everything on your screen, so it's built to need as little t
 
 ## Guarantees
 
-- **Network only for updates and sharing.** Sparkle checks `appcast.xml` on GitHub Releases and downloads updates (`network.client` entitlement). A capture is uploaded only when you click *Copy Link*, and only to the Worker in your own Cloudflare account. While the sharing setup or Settings › Sharing is open and your address isn't live yet, CleanerShot pings your Worker every 10 s and asks Cloudflare's public DNS (`cloudflare-dns.com`) whether the address exists; that query contains only your share hostname. Updates are verified with an EdDSA signature and Apple's notarization before installing; automatic checks can be turned off in Settings.
+- **Network only for updates, sharing and, if you choose it, Eave subtitles.** Sparkle checks `appcast.xml` on GitHub Releases and downloads updates (`network.client` entitlement). A capture is uploaded only when you click *Copy Link*, and only to the Worker in your own Cloudflare account. While the sharing setup or Settings › Sharing is open and your address isn't live yet, CleanerShot pings your Worker every 10 s and asks Cloudflare's public DNS (`cloudflare-dns.com`) whether the address exists; that query contains only your share hostname. Updates are verified with an EdDSA signature and Apple's notarization before installing; automatic checks can be turned off in Settings.
 - **App Sandbox.** CleanerShot can only touch its own container, `~/Pictures` (default save folder `~/Pictures/CleanerShot`) and a folder you explicitly choose in Settings.
 - **Hardened Runtime.** No JIT, no unsigned code loading, no DYLD injection. Release builds don't carry `get-task-allow`, so other processes can't attach a debugger.
 - **One third-party library: [Sparkle](https://sparkle-project.org)** (pinned version) for updates. Everything else is Apple frameworks: AppKit, SwiftUI, ScreenCaptureKit, AVFoundation/AVKit, Vision (on-device OCR), Core Image, ImageIO, Carbon (hotkeys), ServiceManagement (launch at login).
@@ -21,7 +21,7 @@ CleanerShot handles everything on your screen, so it's built to need as little t
 | `com.apple.security.device.camera` | Webcam overlay, only when *Show Webcam* is on |
 | `com.apple.security.files.user-selected.read-write` | Save to a folder you pick in Settings |
 | `com.apple.security.files.bookmarks.app-scope` | Remember that folder across launches |
-| `com.apple.security.network.client` | Update checks and sharing you start |
+| `com.apple.security.network.client` | Update checks, and sharing and Eave subtitles you start |
 | `temporary-exception.mach-lookup.global-name` (`com.cshot.app-spks`, `-spki`) | Sparkle's installer services |
 | `temporary-exception.shared-preference.read-only` (`com.apple.symbolichotkeys`) | Read-only: see whether macOS's own ⇧⌘3/4/5 screenshot shortcuts are still on |
 
@@ -46,6 +46,11 @@ codesign -dv --verbose=2 /Applications/CleanerShot.app && spctl -a -vv /Applicat
 ## Reporting a vulnerability
 
 Please open a private security advisory on [GitHub](https://github.com/crusell/cleanershot/security/advisories/new) rather than a public issue.
+
+## Subtitles
+
+- By default speech is transcribed on your Mac with Apple's speech models. macOS downloads a language from Apple the first time; no sound is sent anywhere.
+- **Eave** is opt-in: you enter the server and key yourself, and they're kept in your login Keychain. *Create Subtitles* then sends the recording's sound (no picture, and silence where you deleted parts) over HTTPS to that server, and asks it to delete the job afterwards. Redirects are refused, so the key can't end up elsewhere.
 
 ## Sharing
 

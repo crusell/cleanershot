@@ -42,6 +42,7 @@ Capture an area, a window or the whole screen, record video, and keep everything
 | **Countdown** | An optional 3-second countdown before recording starts. |
 | **Record with Zoom & Focus** (Beta) | Zooms in smoothly on your clicks and follows the mouse. Amount, speed and timing are in Settings › Zoom. |
 | **Background** | Put a recording on a gradient or your own picture, with padding, rounded corners and a shadow. |
+| **Subtitles** | Turn speech into subtitles, correct them, and show them in the video or save an `.srt`. Transcribed on your Mac with Apple's speech models, or by your own Eave server. |
 | **Cut & export** | Split a recording, delete the parts you don't want, and export it as MOV, MP4 (HEVC) or an animated GIF. |
 
 ### Edit & share

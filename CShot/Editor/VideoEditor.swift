@@ -44,6 +44,17 @@ final class VideoEditorModel {
         }
     }
 
+    var subtitles = Subtitles() {
+        didSet {
+            guard recording != nil, subtitles != oldValue else { return }
+            subtitles.save(to: url)
+            effectsChanged()
+        }
+    }
+    private(set) var subtitleStatus = ""
+    private(set) var isTranscribing = false
+    @ObservationIgnored private var transcription: Task<Void, Never>?
+
     var canZoom: Bool { recording?.track?.clicks.isEmpty == false }
     var hasWebcam: Bool { recording?.webcam != nil }
 
@@ -59,6 +70,7 @@ final class VideoEditorModel {
             // Only zoom recordings start with effects: plain ones stay plain, and an export already has them.
             if recording.track == nil { effects.autoZoom = false; effects.background = false }
             clips = Clips.load(from: url, duration: recording.duration.seconds)
+            subtitles = Subtitles.load(from: url)
             self.recording = recording
             observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] time in
                 MainActor.assumeIsolated { self?.tick(time.seconds) }
@@ -69,6 +81,7 @@ final class VideoEditorModel {
     }
 
     func close() {
+        transcription?.cancel()
         player.pause()
         if let observer { player.removeTimeObserver(observer) }
         observer = nil
@@ -147,7 +160,7 @@ final class VideoEditorModel {
         do {
             let video = try await EditedVideo(recording, clips)
             let item = AVPlayerItem(asset: video.asset)
-            item.videoComposition = try await effects.composition(for: video)
+            item.videoComposition = try await effects.composition(for: video, subtitles: visibleSubtitles)
             guard !Task.isCancelled else { return }
             player.replaceCurrentItem(with: item)
             await player.seek(to: CMTime(seconds: edited, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
@@ -164,6 +177,50 @@ final class VideoEditorModel {
             await show(at: player.currentTime().seconds)
             if playing, !Task.isCancelled { player.play() }
         }
+    }
+
+    // MARK: Subtitles
+
+    private var visibleSubtitles: [Cue] { subtitles.inVideo ? subtitles.edited(clips) : [] }
+
+    func createSubtitles() {
+        guard recording?.hasSound == true, !isTranscribing else { return }
+        let settings = Settings.shared, engine = settings.subtitleEngine, login = EaveAccount.shared.login
+        let language = settings.subtitleLanguage, translation = settings.subtitleTranslation
+        // Deleted parts aren't sent anywhere. On this Mac they're transcribed too, so restoring one brings its subtitles.
+        let silenced = engine == .eave ? clips.all.filter(\.isCut).map { $0.start...$0.end } : []
+        isTranscribing = true
+        subtitleStatus = "Reading the sound…"
+        transcription = Task {
+            do {
+                if engine == .eave, login == nil { throw SubtitleError.notConnected }
+                let audio = try await SpeechAudio.extract(from: url, silenced: silenced)
+                defer { try? FileManager.default.removeItem(at: audio) }
+                let cues = if engine == .eave, let login {
+                    try await login.transcribe(audio, language: language, translation: translation.isEmpty ? nil : translation) { self.subtitleStatus = $0 }
+                } else {
+                    try await LocalTranscriber.transcribe(audio, language: language) { self.subtitleStatus = $0 }
+                }
+                try Task.checkCancellation()
+                if cues.isEmpty { throw SubtitleError.noSpeech }
+                subtitles = Subtitles(cues: cues)
+                subtitleStatus = ""
+            } catch { subtitleStatus = Task.isCancelled ? "" : error.localizedDescription }
+            isTranscribing = false
+        }
+    }
+
+    func cancelSubtitles() { transcription?.cancel() }
+
+    func saveSRT() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "srt") ?? .plainText]
+        panel.nameFieldStringValue = url.deletingPathExtension().lastPathComponent
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        do {
+            try Data(Subtitles.srt(subtitles.edited(clips)).utf8).write(to: file)
+            status = "Saved \(file.lastPathComponent)"
+        } catch { status = error.localizedDescription }
     }
 
     // MARK: Export
@@ -200,11 +257,11 @@ final class VideoEditorModel {
         isPlaying = false
         status = message
         isExporting = true
-        let clips = clips, effects = effects
+        let clips = clips, effects = effects, subtitles = visibleSubtitles
         Task {
             do {
                 let video = try await EditedVideo(recording, clips)
-                let out = try await work(recording, video, effects.composition(for: video))
+                let out = try await work(recording, video, effects.composition(for: video, subtitles: subtitles))
                 status = "Saved \(out.lastPathComponent)"
                 onExported(out)
             } catch { status = error.localizedDescription }
@@ -216,6 +273,7 @@ final class VideoEditorModel {
 private struct VideoEditorView: View {
     @Bindable var model: VideoEditorModel
     @State private var showLook = false
+    @State private var showSubtitles = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -271,6 +329,10 @@ private struct VideoEditorView: View {
                 .popover(isPresented: $showLook) {
                     VideoEffectsView(effects: $model.effects, canZoom: model.canZoom, hasWebcam: model.hasWebcam) { model.effectsChanged() }
                 }
+            Button("Subtitles…", systemImage: "captions.bubble") { showSubtitles.toggle() }
+                .disabled(model.recording?.hasSound != true)
+                .help(model.recording?.hasSound == false ? "This recording has no sound" : "Turn speech into subtitles")
+                .popover(isPresented: $showSubtitles) { SubtitlesView(model: model) }
             Text(model.status).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             Spacer()
             Button("Save MOV") { model.saveMOV() }

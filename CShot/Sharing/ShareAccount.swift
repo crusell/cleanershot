@@ -19,11 +19,11 @@ final class ShareAccount {
 
     private init() {
         endpoint = UserDefaults.standard.url(forKey: Self.endpointKey)
-        token = Keychain.read()
+        token = Keychain.share.read()
     }
 
     func connect(endpoint: URL, token: String) throws {
-        try Keychain.write(token)
+        try Keychain.share.write(token)
         UserDefaults.standard.set(endpoint, forKey: Self.endpointKey)
         self.endpoint = endpoint
         self.token = token
@@ -55,7 +55,7 @@ final class ShareAccount {
 
     /// Forgets the Worker locally. Files already shared stay online until they expire or are deleted in Cloudflare.
     func disconnect() {
-        Keychain.delete()
+        Keychain.share.delete()
         UserDefaults.standard.removeObject(forKey: Self.endpointKey)
         endpoint = nil
         token = nil
@@ -140,13 +140,16 @@ enum ShareError: LocalizedError {
     }
 }
 
-/// The upload token, as a generic password in CleanerShot's own Keychain.
-enum Keychain {
-    private static let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword,
-                                                 kSecAttrService: "com.cshot.app.share",
-                                                 kSecAttrAccount: "upload-token"]
+/// A secret, as a generic password in CleanerShot's own Keychain.
+struct Keychain {
+    static let share = Keychain(service: "com.cshot.app.share", account: "upload-token")
+    static let eave = Keychain(service: "com.cshot.app.eave", account: "login")
 
-    static func write(_ secret: String) throws {
+    let service: String
+    let account: String
+    private var query: [CFString: Any] { [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account] }
+
+    func write(_ secret: String) throws {
         delete()
         var item = query
         item[kSecValueData] = Data(secret.utf8)
@@ -155,7 +158,7 @@ enum Keychain {
         guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
     }
 
-    static func read() -> String? {
+    func read() -> String? {
         var q = query
         q[kSecReturnData] = true
         var out: CFTypeRef?
@@ -163,5 +166,5 @@ enum Keychain {
         return String(decoding: data, as: UTF8.self)
     }
 
-    static func delete() { SecItemDelete(query as CFDictionary) }
+    func delete() { SecItemDelete(query as CFDictionary) }
 }

@@ -11,10 +11,11 @@ struct SettingsView: View {
             Tab("Recording", systemImage: "record.circle") { recording }
             Tab("Zoom", systemImage: "plus.magnifyingglass") { zoom }
             Tab("Webcam", systemImage: "web.camera") { webcam }
+            Tab("Subtitles", systemImage: "captions.bubble") { SubtitleSettings() }
             Tab("Shortcuts", systemImage: "keyboard") { shortcuts }
             Tab("Sharing", systemImage: "link") { sharing }
         }
-        .frame(width: 520, height: 480)
+        .frame(width: 580, height: 480)
     }
 
     private var general: some View {

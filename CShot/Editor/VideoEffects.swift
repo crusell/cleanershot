@@ -17,10 +17,10 @@ struct VideoEffects: Codable, Equatable {
     /// Longest side of a video with effects: 4K keeps preview and export fast.
     private static let maxSide: CGFloat = 3840
 
-    /// The effects for `video`, or nil when there's nothing to apply.
-    func composition(for video: EditedVideo) async throws -> AVVideoComposition? {
+    /// The effects for `video`, or nil when there's nothing to apply. `subtitles` are in edited time.
+    func composition(for video: EditedVideo, subtitles: [Cue]) async throws -> AVVideoComposition? {
         let track = video.recording.track, clips = video.clips
-        guard background || (autoZoom && track?.clicks.isEmpty == false) || video.webcam != nil,
+        guard background || (autoZoom && track?.clicks.isEmpty == false) || video.webcam != nil || !subtitles.isEmpty,
               let screen = try await video.asset.loadTrack(withTrackID: video.screen) else { return nil }
         let source = try await screen.load(.naturalSize)
         let duration = try await video.asset.load(.duration)
@@ -46,7 +46,8 @@ struct VideoEffects: Codable, Equatable {
         let renderer = FrameRenderer(canvas: canvas, content: content, radius: radius, zoom: zoom.amount, plan: plan,
                                      backdrop: background ? backdrop(canvas).map { CIImage(cgImage: $0) } : nil,
                                      shadow: background ? shadow(canvas, content, radius).map { CIImage(cgImage: $0) } : nil,
-                                     webcamStyle: webcam, layouts: clips.timeline.map { ($0.start, $0.clip.layout) })
+                                     webcamStyle: webcam, layouts: clips.timeline.map { ($0.start, $0.clip.layout) },
+                                     subtitles: subtitles.isEmpty ? nil : SubtitleDrawing(subtitles, canvas: canvas))
         let instruction = EffectsInstruction(timeRange: CMTimeRange(start: .zero, duration: duration), screen: video.screen,
                                              webcam: video.webcam, renderer: renderer)
         // A still screen records few frames; render a steady 60 so the camera moves smoothly over it.
@@ -96,13 +97,15 @@ struct Recording {
     let track: PointerTrack?
     /// The webcam's own file. It starts at the same moment as the screen recording.
     let webcam: AVURLAsset?
+    let hasSound: Bool
 
     static func load(_ url: URL) async throws -> Recording {
         let screen = AVURLAsset(url: url), track = PointerTrack.load(from: url)
         let file = WebcamRecorder.url(for: url)
         let webcam = track != nil && FileManager.default.fileExists(atPath: file.path) ? AVURLAsset(url: file) : nil
         let usable = (try? await webcam?.load(.isPlayable)) ?? false
-        return Recording(screen: screen, duration: try await screen.load(.duration), track: track, webcam: usable ? webcam : nil)
+        return Recording(screen: screen, duration: try await screen.load(.duration), track: track, webcam: usable ? webcam : nil,
+                         hasSound: try await !screen.loadTracks(withMediaType: .audio).isEmpty)
     }
 }
 

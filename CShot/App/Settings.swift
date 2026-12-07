@@ -124,6 +124,12 @@ final class Settings {
     var videoEffects: VideoEffects { didSet { d.set(try? JSONEncoder().encode(videoEffects), forKey: "videoEffects") } }
     var editZoomRecordings: Bool { didSet { d.set(editZoomRecordings, forKey: "editZoomRecordings") } }
 
+    var subtitleEngine: SubtitleEngine { didSet { d.set(subtitleEngine.rawValue, forKey: "subtitleEngine") } }
+    /// Spoken language, e.g. "sv-SE"; empty until subtitles are first used.
+    var subtitleLanguage: String { didSet { d.set(subtitleLanguage, forKey: "subtitleLanguage") } }
+    /// Eave only; empty = don't translate.
+    var subtitleTranslation: String { didSet { d.set(subtitleTranslation, forKey: "subtitleTranslation") } }
+
     /// Days until shared links expire; 0 = never.
     var shareExpiryDays: Int { didSet { d.set(shareExpiryDays, forKey: "shareExpiryDays") } }
 
@@ -172,6 +178,9 @@ final class Settings {
         showWebcam = d.bool(forKey: "showWebcam")
         videoEffects = d.data(forKey: "videoEffects").flatMap { try? JSONDecoder().decode(VideoEffects.self, from: $0) } ?? VideoEffects()
         editZoomRecordings = d.bool(forKey: "editZoomRecordings")
+        subtitleEngine = d.string(forKey: "subtitleEngine").flatMap(SubtitleEngine.init) ?? .mac
+        subtitleLanguage = d.string(forKey: "subtitleLanguage") ?? ""
+        subtitleTranslation = d.string(forKey: "subtitleTranslation") ?? ""
         shareExpiryDays = d.integer(forKey: "shareExpiryDays")
         if let data = d.data(forKey: "shortcuts"), let s = try? JSONDecoder().decode([HotKeyAction: Shortcut].self, from: data) {
             // Saved before Record with Zoom & Focus existed: give it its shortcut once, if that's free.

@@ -15,6 +15,7 @@ nonisolated struct FrameRenderer: @unchecked Sendable {
     let webcamStyle: WebcamStyle
     /// Layouts and when they start, in order.
     let layouts: [(start: Double, layout: VideoLayout)]
+    let subtitles: SubtitleDrawing?
 
     private static let transition = 0.45
 
@@ -42,6 +43,7 @@ nonisolated struct FrameRenderer: @unchecked Sendable {
         let stage = webcam == nil ? stage(.screen, camera) : stage(at: time, camera)
         var picture = screen(source, stage, camera)
         if let webcam, stage.webcam.height > 4 { picture = add(webcam, stage, over: picture) }
+        if let subtitles { picture = subtitles.add(to: picture, at: time) }
         return picture.cropped(to: CGRect(origin: .zero, size: canvas))
     }
 

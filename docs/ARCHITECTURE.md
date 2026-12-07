@@ -33,6 +33,13 @@ CShot/
 │   ├── VideoCompositor.swift   Draws each frame
 │   ├── VideoEffectsView.swift  Zoom, background and webcam options (Settings and editor)
 │   └── VideoEditor.swift       Video editor: timeline, MOV/MP4/GIF export
+├── Subtitles/
+│   ├── Subtitles.swift         Cues: from words, through cuts, to and from .srt (unit-tested)
+│   ├── SpeechAudio.swift       A recording's sound as a small file
+│   ├── LocalTranscriber.swift  Apple's on-device speech models
+│   ├── Eave.swift              Eave server client and login
+│   ├── SubtitleDrawing.swift   Draws them into a frame
+│   └── SubtitlesView.swift     Settings tab and editor popover
 ├── Tools/
 │   ├── TextRecognizer.swift    Vision OCR
 │   ├── HUD.swift               Toasts and countdown
