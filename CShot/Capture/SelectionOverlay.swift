@@ -78,12 +78,13 @@ final class SelectionOverlay {
     }
 
     private func finish(_ result: SelectionResult?) {
+        guard let continuation else { return }   // already finished: a late event from a closing window
+        self.continuation = nil
         NSCursor.pop()
         windows.forEach { $0.orderOut(nil) }
         windows.removeAll()
         previousApp?.activate()
-        continuation?.resume(returning: result)
-        continuation = nil
+        continuation.resume(returning: result)
     }
 
     private func redraw() { windows.forEach { $0.contentView?.needsDisplay = true } }
@@ -149,7 +150,8 @@ private final class OverlayWindow: NSWindow {
 }
 
 private final class OverlayView: NSView {
-    unowned let overlay: SelectionOverlay
+    /// Strong: AppKit can keep a closed window alive and still send it events. `finish` breaks the cycle.
+    let overlay: SelectionOverlay
 
     init(overlay: SelectionOverlay) {
         self.overlay = overlay
