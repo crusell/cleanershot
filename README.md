@@ -23,7 +23,7 @@ Capture an area, a window or the whole screen, record video, and keep everything
 ### Capture
 | | |
 |---|---|
-| **Area** | Drag to select. Crosshair guides and a live size readout. Click without dragging to grab the whole display. |
+| **Area** | Drag to select. Crosshair guides and a live size readout. Click without dragging to grab the whole display. The screen stands still while you select, so menus and tooltips under the mouse stay open. |
 | **Window** | Hover to highlight, click to capture, with the window's shadow on a transparent background. Press <kbd>Space</kbd> to switch between area and window. |
 | **Fullscreen** | The display under the mouse pointer, at native resolution. |
 | **Previous area** | Re-captures the last area in one keystroke. |

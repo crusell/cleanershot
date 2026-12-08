@@ -3,7 +3,7 @@ import Carbon.HIToolbox
 @preconcurrency import ScreenCaptureKit
 
 enum SelectionResult {
-    case area(CGRect, NSScreen)   // Cocoa global coordinates
+    case area(CGRect, NSScreen, CGImage?)   // Cocoa global coordinates, and the frozen picture of it
     case window(SCWindow)
 }
 
@@ -15,6 +15,9 @@ final class SelectionOverlay {
     private(set) var mode: Mode
     private let allowWindow: Bool
     private var windows: [OverlayWindow] = []
+    /// The displays as they looked before the overlay came up: it takes the mouse and the focus, which closes
+    /// whatever was open only because the mouse was on it.
+    private var frozen: [CGDirectDisplayID: CGImage] = [:]
     private var candidates: [(window: SCWindow, rect: CGRect)] = []  // front-to-back, Cocoa rects
     private var continuation: CheckedContinuation<SelectionResult?, Never>?
     private var previousApp: NSRunningApplication?
@@ -38,11 +41,13 @@ final class SelectionOverlay {
 
     private static var active: SelectionOverlay?
 
-    static func pick(mode: Mode, allowWindow: Bool = true) async -> SelectionResult? {
+    /// `frozen` (see `Capture.displays`) is shown instead of the live screen, and an area is cut out of it.
+    static func pick(mode: Mode, allowWindow: Bool = true, frozen: () async -> [CGDirectDisplayID: CGImage] = { [:] }) async -> SelectionResult? {
         guard active == nil else { return nil }
         let overlay = SelectionOverlay(mode: mode, allowWindow: allowWindow)
         active = overlay
         defer { active = nil }
+        overlay.frozen = await frozen()
         if allowWindow { await overlay.loadWindows() }
         return await withCheckedContinuation { cont in
             overlay.continuation = cont
@@ -67,7 +72,7 @@ final class SelectionOverlay {
 
     private func present() {
         previousApp = NSWorkspace.shared.frontmostApplication
-        windows = NSScreen.screens.map { OverlayWindow(screen: $0, overlay: self) }
+        windows = NSScreen.screens.map { OverlayWindow(screen: $0, overlay: self, frozen: frozen[Capture.displayID(of: $0)]) }
         NSApp.activate()
         let mouse = NSEvent.mouseLocation
         for w in windows {
@@ -87,7 +92,7 @@ final class SelectionOverlay {
         continuation.resume(returning: result)
     }
 
-    private func redraw() { windows.forEach { $0.contentView?.needsDisplay = true } }
+    private func redraw() { windows.forEach { $0.view.needsDisplay = true } }
 
     // MARK: Events (all points in Cocoa global coordinates)
 
@@ -117,7 +122,11 @@ final class SelectionOverlay {
                   let screen = NSScreen.containing(start) else { return }
             let rect = (selection ?? .zero).intersection(screen.frame)
             dragStart = nil
-            finish(.area(rect.width < 4 || rect.height < 4 ? screen.frame : rect, screen))
+            let area = rect.width < 4 || rect.height < 4 ? screen.frame : rect
+            let image = frozen[Capture.displayID(of: screen)].flatMap {
+                $0.cropping(to: Geometry.pixelRect(area, screenFrame: screen.frame, pixelWidth: $0.width))
+            }
+            finish(.area(area, screen, image))
         }
     }
 
@@ -134,7 +143,10 @@ final class SelectionOverlay {
 }
 
 private final class OverlayWindow: NSWindow {
-    init(screen: NSScreen, overlay: SelectionOverlay) {
+    let view: OverlayView
+
+    init(screen: NSScreen, overlay: SelectionOverlay, frozen: CGImage?) {
+        view = OverlayView(overlay: overlay)
         super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
         setFrame(screen.frame, display: false)
         level = .screenSaver
@@ -144,7 +156,15 @@ private final class OverlayWindow: NSWindow {
         acceptsMouseMovedEvents = true
         isReleasedWhenClosed = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        contentView = OverlayView(overlay: overlay)
+        // The picture has a layer of its own, so moving the mouse only redraws what's on top of it.
+        let back = NSView()
+        back.wantsLayer = true
+        back.layer?.contents = frozen
+        contentView = back
+        view.frame = back.bounds
+        view.autoresizingMask = [.width, .height]
+        back.addSubview(view)
+        makeFirstResponder(view)
     }
     override var canBecomeKey: Bool { true }
 }

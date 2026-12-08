@@ -75,6 +75,24 @@ enum Capture {
         try await AreaCapturer(rect: rect, screen: screen, hidingDesktopIcons: hidingDesktopIcons).capture()
     }
 
+    /// Every display as it looks now. One that can't be captured is left out.
+    static func displays(hidingDesktopIcons: Bool) async -> [CGDirectDisplayID: CGImage] {
+        guard let content = try? await shareableContent() else { return [:] }
+        let shots = NSScreen.screens.map { screen in
+            Task { () -> (CGDirectDisplayID, CGImage)? in
+                guard let display = try? display(for: screen, in: content) else { return nil }
+                let config = configuration(screen.frame, on: screen)
+                config.showsCursor = false
+                let filter = filter(display, content, hidingDesktopIcons: hidingDesktopIcons)
+                guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) else { return nil }
+                return (display.displayID, image)
+            }
+        }
+        var result: [CGDirectDisplayID: CGImage] = [:]
+        for shot in shots { if let (id, image) = await shot.value { result[id] = image } }
+        return result
+    }
+
     /// Captures a single window including its shadow, on a transparent background.
     static func window(_ window: SCWindow) async throws -> (CGImage, CGFloat) {
         let filter = SCContentFilter(desktopIndependentWindow: window)

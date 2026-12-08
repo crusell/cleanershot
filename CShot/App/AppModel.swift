@@ -62,8 +62,12 @@ final class AppModel {
 
     // MARK: Screenshots
 
+    /// The displays as they are when the shortcut is pressed, so what's open under the mouse is still there to select.
+    private func freeze() async -> [CGDirectDisplayID: CGImage] { await Capture.displays(hidingDesktopIcons: settings.hideDesktopIcons) }
+
+    /// On the live screen.
     private func pickArea() async -> (rect: CGRect, screen: NSScreen)? {
-        guard case .area(let rect, let screen) = await SelectionOverlay.pick(mode: .area, allowWindow: false) else { return nil }
+        guard case .area(let rect, let screen, _) = await SelectionOverlay.pick(mode: .area, allowWindow: false) else { return nil }
         return (rect, screen)
     }
 
@@ -76,8 +80,8 @@ final class AppModel {
     }
 
     private func pickAndCapture(_ mode: SelectionOverlay.Mode) async {
-        switch await SelectionOverlay.pick(mode: mode) {
-        case .area(let rect, let screen): await saveArea(rect, on: screen)
+        switch await SelectionOverlay.pick(mode: mode, frozen: freeze) {
+        case .area(let rect, let screen, let image): await saveArea(rect, on: screen, frozen: image)
         case .window(let window):
             do {
                 let (image, scale) = try await Capture.window(window)
@@ -94,9 +98,9 @@ final class AppModel {
     }
 
     private func captureText() async {
-        guard let (rect, screen) = await pickArea() else { return }
+        guard case .area(let rect, let screen, let frozen) = await SelectionOverlay.pick(mode: .area, allowWindow: false, frozen: freeze) else { return }
         do {
-            let image = try await Capture.area(rect, on: screen, hidingDesktopIcons: settings.hideDesktopIcons)
+            let image = if let frozen { frozen } else { try await Capture.area(rect, on: screen, hidingDesktopIcons: settings.hideDesktopIcons) }
             let text = try await TextRecognizer.recognize(image)
             guard !text.isEmpty else { return HUD.toast("No text found", symbol: "text.magnifyingglass") }
             Library.copyText(text)
@@ -114,10 +118,10 @@ final class AppModel {
         do { try await save(image, scale: screen.backingScaleFactor) } catch { show(error) }
     }
 
-    private func saveArea(_ rect: CGRect, on screen: NSScreen) async {
+    private func saveArea(_ rect: CGRect, on screen: NSScreen, frozen: CGImage? = nil) async {
         lastArea = (rect, Capture.displayID(of: screen))
         do {
-            let image = try await Capture.area(rect, on: screen, hidingDesktopIcons: settings.hideDesktopIcons)
+            let image = if let frozen { frozen } else { try await Capture.area(rect, on: screen, hidingDesktopIcons: settings.hideDesktopIcons) }
             try await save(image, scale: screen.backingScaleFactor)
         } catch { show(error) }
     }

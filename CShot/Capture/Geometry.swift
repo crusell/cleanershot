@@ -9,6 +9,12 @@ nonisolated enum Geometry {
                width: rect.width, height: rect.height)
     }
 
+    /// Cocoa global rect -> pixels (top-left origin) in a picture `pixelWidth` wide of the whole screen.
+    static func pixelRect(_ rect: CGRect, screenFrame: CGRect, pixelWidth: Int) -> CGRect {
+        let scale = CGFloat(pixelWidth) / screenFrame.width
+        return displayLocalRect(rect, screenFrame: screenFrame).applying(CGAffineTransform(scaleX: scale, y: scale)).integral
+    }
+
     /// CoreGraphics global rect -> Cocoa global rect.
     static func cocoaRect(fromCG r: CGRect, primaryHeight: CGFloat) -> CGRect {
         CGRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height)

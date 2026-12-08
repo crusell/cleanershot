@@ -14,6 +14,13 @@ struct GeometryTests {
         #expect(Geometry.displayLocalRect(sel, screenFrame: screen) == CGRect(x: 20, y: 22, width: 50, height: 40))
     }
 
+    @Test func pixelRectOnRetinaSecondary() {
+        let screen = CGRect(x: -1920, y: 982, width: 1920, height: 1080)
+        let sel = CGRect(x: -1900, y: 2000, width: 50, height: 40)
+        #expect(Geometry.pixelRect(sel, screenFrame: screen, pixelWidth: 3840) == CGRect(x: 40, y: 44, width: 100, height: 80))
+        #expect(Geometry.pixelRect(screen, screenFrame: screen, pixelWidth: 1920) == CGRect(x: 0, y: 0, width: 1920, height: 1080))
+    }
+
     @Test func cgToCocoa() {
         let cg = CGRect(x: 10, y: 0, width: 300, height: 200) // window at top of primary
         #expect(Geometry.cocoaRect(fromCG: cg, primaryHeight: 982) == CGRect(x: 10, y: 782, width: 300, height: 200))
