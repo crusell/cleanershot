@@ -61,10 +61,10 @@ final class WebcamBubble: RecordingOverlay {
     private let box = SessionBox()
     private let recorder: WebcamRecorder?
 
-    init?(near rect: CGRect, style: WebcamStyle, separate: Bool) async {
+    init?(near rect: CGRect, webcam: Webcam?, style: WebcamStyle, separate: Bool) async {
         recorder = separate ? WebcamRecorder() : nil
         guard await AVCaptureDevice.requestAccess(for: .video),
-              let device = AVCaptureDevice.default(for: .video),
+              let device = Webcam.device(preferring: webcam),
               let input = try? AVCaptureDeviceInput(device: device), box.session.canAddInput(input) else { return nil }
         box.session.addInput(input)
         if let output = recorder?.output, box.session.canAddOutput(output) { box.session.addOutput(output) }

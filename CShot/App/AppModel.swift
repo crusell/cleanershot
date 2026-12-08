@@ -151,7 +151,8 @@ final class AppModel {
             clicks.show()
             overlays.append(clicks)
         }
-        if settings.showWebcam, let cam = await WebcamBubble(near: rect, style: settings.videoEffects.webcam, separate: zoom) {
+        if settings.showWebcam, let cam = await WebcamBubble(near: rect, webcam: settings.preferredWebcam,
+                                                             style: settings.videoEffects.webcam, separate: zoom) {
             cam.show()
             overlays.append(cam)
         }

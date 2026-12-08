@@ -19,6 +19,7 @@ CShot/
 │   ├── PlainScreen.swift       The screen once more without the pointer, for zoom recordings
 │   ├── WebcamRecorder.swift    Webcam as its own file, for zoom recordings
 │   ├── Sidecar.swift           Names and loads those two extra files
+│   ├── Webcam.swift            Connected cameras and the preferred one (unit-tested)
 │   ├── WebcamStyle.swift       Webcam shape, size, corner and behaviour
 │   ├── PointerTrack.swift      That data, kept in an extended attribute of the .mov
 │   ├── ScrollingCapture.swift  Frame loop + controls for scrolling capture

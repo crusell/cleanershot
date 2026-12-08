@@ -70,7 +70,7 @@ targets:
   CShotTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [CShotTests, CShot/Capture/Geometry.swift, CShot/Capture/Stitcher.swift, CShot/Capture/PointerTrack.swift, CShot/Editor/ZoomPlan.swift, CShot/Editor/CursorPath.swift, CShot/Editor/Clips.swift, CShot/Editor/VideoCrop.swift, CShot/Editor/VideoCanvas.swift, CShot/Capture/WebcamStyle.swift, CShot/Subtitles/Subtitles.swift]
+    sources: [CShotTests, CShot/Capture/Geometry.swift, CShot/Capture/Stitcher.swift, CShot/Capture/PointerTrack.swift, CShot/Editor/ZoomPlan.swift, CShot/Editor/CursorPath.swift, CShot/Editor/Clips.swift, CShot/Editor/VideoCrop.swift, CShot/Editor/VideoCanvas.swift, CShot/Capture/Webcam.swift, CShot/Capture/WebcamStyle.swift, CShot/Subtitles/Subtitles.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cshot.tests

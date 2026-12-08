@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import Carbon.HIToolbox
 
 struct SettingsView: View {
@@ -138,7 +139,10 @@ struct SettingsView: View {
 
     private var webcam: some View {
         Form {
-            Section { Toggle("Show webcam in recordings", isOn: $settings.showWebcam) }
+            Section {
+                Toggle("Show webcam in recordings", isOn: $settings.showWebcam)
+                WebcamPicker(preferred: $settings.preferredWebcam)
+            }
             Section("Look") { WebcamOptions(style: $settings.videoEffects.webcam) }
             Section {
                 WebcamZoomPicker(style: $settings.videoEffects.webcam)
@@ -281,5 +285,23 @@ private struct ShortcutRecorder: View {
         monitor = nil
         if recording { HotKeys.shared.resume() }
         recording = false
+    }
+}
+
+/// Which camera to record with. Follows cameras being plugged in and out.
+private struct WebcamPicker: View {
+    @Binding var preferred: Webcam?
+    @State private var connected = Webcam.connected
+
+    var body: some View {
+        let match = preferred?.match(in: connected)
+        Picker("Preferred camera", selection: Binding { match ?? preferred } set: { preferred = $0 }) {
+            Text("Automatic").tag(Webcam?.none)
+            ForEach(connected, id: \.id) { Text($0.name).tag(Optional($0)) }
+            if let preferred, match == nil { Text("\(preferred.name) (not connected)").tag(Optional(preferred)) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification)
+            .merge(with: NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification))
+            .receive(on: DispatchQueue.main)) { _ in connected = Webcam.connected }
     }
 }

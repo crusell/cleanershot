@@ -36,7 +36,7 @@ Capture an area, a window or the whole screen, record video, and keep everything
 | | |
 |---|---|
 | **Screen recording** | An area or a full display to HEVC `.mov` at 60 fps, with optional system audio and microphone. The elapsed time shows in the menu bar. |
-| **Webcam** | A circle, square or wide camera picture in the corner you choose. With zoom, it stays put, shrinks or hides while the screen zooms. |
+| **Webcam** | A circle, square or wide camera picture in the corner you choose, from the camera you prefer. With zoom, it stays put, shrinks or hides while the screen zooms. |
 | **Camera layouts** | In a zoom recording, show each part as camera overlay, fullscreen camera, split screen or screen only. |
 | **Click highlights** | A ring appears at every click in the recording. |
 | **Countdown** | An optional 3-second countdown before recording starts. |

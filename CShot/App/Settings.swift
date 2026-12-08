@@ -119,6 +119,8 @@ final class Settings {
     var recordCountdown: Bool { didSet { d.set(recordCountdown, forKey: "recordCountdown") } }
     var highlightClicks: Bool { didSet { d.set(highlightClicks, forKey: "highlightClicks") } }
     var showWebcam: Bool { didSet { d.set(showWebcam, forKey: "showWebcam") } }
+    /// nil uses the Mac's default camera.
+    var preferredWebcam: Webcam? { didSet { d.set(preferredWebcam.flatMap { try? JSONEncoder().encode($0) }, forKey: "preferredWebcam") } }
 
     /// Zoom, background and webcam look. The video editor starts with these and remembers changes here.
     var videoEffects: VideoEffects { didSet { d.set(try? JSONEncoder().encode(videoEffects), forKey: "videoEffects") } }
@@ -177,6 +179,7 @@ final class Settings {
         recordCountdown = d.bool(forKey: "recordCountdown")
         highlightClicks = d.bool(forKey: "highlightClicks")
         showWebcam = d.bool(forKey: "showWebcam")
+        preferredWebcam = d.data(forKey: "preferredWebcam").flatMap { try? JSONDecoder().decode(Webcam.self, from: $0) }
         videoEffects = d.data(forKey: "videoEffects").flatMap { try? JSONDecoder().decode(VideoEffects.self, from: $0) } ?? VideoEffects()
         exportQuality = d.string(forKey: "exportQuality").flatMap(ExportQuality.init) ?? .medium
         editZoomRecordings = d.bool(forKey: "editZoomRecordings")
