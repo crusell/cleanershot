@@ -7,7 +7,7 @@ Capture an area, a window or the whole screen, record video, and keep everything
 
 ![macOS 26+](https://img.shields.io/badge/macOS-26%2B-black) ![Swift 6](https://img.shields.io/badge/Swift-6-orange) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
-**[⬇ Download CleanerShot for macOS](https://github.com/crusell/cleanershot/releases/latest/download/CleanerShot.dmg)** · notarized, universal, macOS 26+ · [Install notes](#install)
+**[⬇ Download CleanerShot for macOS](https://github.com/crusell/cleanershot/releases/latest/download/CleanerShot.dmg)** · [Website](https://cleanerapps.dev/shot/) · notarized, universal, macOS 26+ · [Install notes](#install)
 
 ---
 
