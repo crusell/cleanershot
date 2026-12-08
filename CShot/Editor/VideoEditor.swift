@@ -166,6 +166,21 @@ final class VideoEditorModel {
         return new.index
     }
 
+    var canSplitZoom: Bool { effects.autoZoom && Zooms.splitting(at: position, in: zooms) != nil }
+
+    /// Splits the zoom at the playhead; returns the second part's number.
+    func splitZoom() -> Int? {
+        guard let new = Zooms.splitting(at: position, in: zooms) else { return nil }
+        setZooms(new.zooms)
+        return new.index
+    }
+
+    /// Moves the split between zoom `i` and the one before it.
+    func moveZoomSplit(_ i: Int, to time: Double) {
+        guard Zooms.isSplit(i, in: zooms) else { return }
+        setZooms(Zooms.movingSplit(i, in: zooms, to: time))
+    }
+
     func removeZoom(_ i: Int) {
         guard zooms.indices.contains(i) else { return }
         var new = zooms
@@ -448,7 +463,7 @@ private struct VideoEditorView: View {
                 .disabled(model.recording == nil || model.isExporting)
             }
         }
-        .frame(minWidth: 900, minHeight: 480)
+        .frame(minWidth: 950, minHeight: 480)
         .task { await model.load() }
         .onDisappear { model.close() }
     }

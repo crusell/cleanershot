@@ -50,6 +50,9 @@ struct ZoomLane: View {
                     guard let held, abs(drag.translation.width) > 2 else { return }
                     let by = drag.translation.width / scale
                     model.openZoom = nil
+                    // Where a zoom was split, both parts follow.
+                    if held.end == -1, Zooms.isSplit(i, in: model.zooms) { return model.moveZoomSplit(i, to: held.zoom.start + by) }
+                    if held.end == 1, Zooms.isSplit(i + 1, in: model.zooms) { return model.moveZoomSplit(i + 1, to: held.zoom.end + by) }
                     var start = held.zoom.start, end = held.zoom.end
                     if held.end <= 0 { start += by }
                     if held.end >= 0 { end += by }
@@ -91,6 +94,11 @@ struct ZoomButtons: View {
             .labelStyle(.iconOnly)
             .disabled(!model.canAddZoom)
             .help("Zoom in at the playhead")
+        Button("Split Zoom", systemImage: "scissors") { model.openZoom = model.splitZoom() }
+            .labelStyle(.iconOnly)
+            .keyboardShortcut("b", modifiers: [.command, .shift])
+            .disabled(!model.canSplitZoom)
+            .help("Split the zoom at the playhead, to change how far it zooms in from there (⇧⌘B)")
         Button("Automatic Zooms", systemImage: "wand.and.sparkles") { model.openZoom = nil; model.automaticZooms() }
             .labelStyle(.iconOnly)
             .disabled(!model.hasOwnZooms)

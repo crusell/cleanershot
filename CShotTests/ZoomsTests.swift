@@ -59,6 +59,40 @@ struct ZoomsTests {
         #expect(try #require(Zooms.adding(at: 4, length: 3, amount: 2.5, to: [], duration: 10)).zooms == [Zoom(start: 4, end: 7, amount: 2.5)])
     }
 
+    @Test func splitting() throws {
+        let split = try #require(Zooms.splitting(at: 4, in: three))
+        #expect(split.index == 2 && split.zooms.count == 4 && split.zooms[1].end == 4 && split.zooms[2].start == 4 && split.zooms[2].end == 5)
+        #expect(split.zooms[2].amount == 1.5 && split.zooms[2].focus == three[1].focus)
+        #expect(Zooms.isSplit(2, in: split.zooms) && !Zooms.isSplit(1, in: split.zooms) && !Zooms.isSplit(0, in: split.zooms) && !Zooms.isSplit(4, in: split.zooms))
+        for time in [0.5, 1.1, 3, 4.9, 6] { #expect(Zooms.splitting(at: time, in: three) == nil) }   // none there, or a part too short
+        // Moving the split moves both parts' ends, within the two of them.
+        let moved = Zooms.movingSplit(2, in: split.zooms, to: 3.5)
+        #expect(moved[1].end == 3.5 && moved[2].start == 3.5 && moved[2].end == 5)
+        #expect(Zooms.movingSplit(2, in: split.zooms, to: 0)[1].end == 3.3 && Zooms.movingSplit(2, in: split.zooms, to: 9)[2].start == 4.7)
+    }
+
+    @Test func aSplitChangesNothingUntilItsAmountDoes() throws {
+        // Two clicks apart, and the mouse wandering off between them.
+        let clicks = [PointerTrack.Sample(time: 2, point: CGPoint(x: 0.3, y: 0.5)), .init(time: 7, point: CGPoint(x: 0.5, y: 0.6))]
+        let track = PointerTrack(clicks: clicks, moves: [clicks[0], .init(time: 3, point: CGPoint(x: 0.6, y: 0.4)), clicks[1]])
+        func plan(_ zooms: [Zoom]) -> ZoomPlan { ZoomPlan(zooms: zooms, track: track, duration: 12, style: ZoomStyle()) }
+        let whole = [Zoom(start: 1, end: 9, amount: 2)]
+        var parts = try #require(Zooms.splitting(at: 4, in: whole)).zooms
+        parts = try #require(Zooms.splitting(at: 6, in: parts)).zooms
+        let before = plan(whole), split = plan(parts)
+        for i in 0...720 { #expect(split.camera(at: Double(i) / 60) == before.camera(at: Double(i) / 60)) }
+
+        parts[1].amount = 3.5
+        let changed = plan(parts)
+        #expect(changed.camera(at: 3.9) == before.camera(at: 3.9))
+        #expect(changed.camera(at: 5.9).scale > 3.4 && abs(changed.camera(at: 8.5).scale - 2) < 0.05)
+        for i in 180...530 { #expect(changed.camera(at: Double(i) / 60).scale > 1.95) }   // never out in between
+        // What's clicked stays in view at the deeper amount.
+        parts[2].amount = 4
+        let camera = plan(parts).camera(at: 8)
+        #expect(abs(camera.center.x - 0.5) < 0.125 && abs(camera.center.y - 0.6) < 0.125)
+    }
+
     @Test func followCuts() {
         // 0-4 kept, 4-6 cut, 6-10 kept.
         var clips = Clips(duration: 10)

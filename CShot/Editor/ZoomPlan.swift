@@ -24,6 +24,7 @@ nonisolated struct Zoom: Codable, Equatable, Sendable {
     var end: Double         // starts zooming out, unless the next zoom starts right here: then the view glides over
     var amount: CGFloat
     var focus: CGPoint?     // nil: its clicks, then the mouse
+    var continues: Bool?    // split off the zoom before it: while they touch, the view carries on from there
 }
 
 /// Zooms the user changed by hand, in the original's time and the whole screen's terms. Saved with the recording like
@@ -64,6 +65,32 @@ nonisolated enum Zooms {
         var result = zooms
         result.insert(Zoom(start: time, end: end, amount: amount), at: i)
         return (result, i)
+    }
+
+    /// `zooms` with the one at `time` split in two there, and the second part's number; nil where there's none or a part would be too short.
+    static func splitting(at time: Double, in zooms: [Zoom]) -> (zooms: [Zoom], index: Int)? {
+        guard let i = zooms.firstIndex(where: { time - $0.start >= shortest && $0.end - time >= shortest }) else { return nil }
+        var result = zooms, second = zooms[i]
+        result[i].end = time
+        second.start = time
+        second.continues = true
+        result.insert(second, at: i + 1)
+        return (result, i + 1)
+    }
+
+    /// Number `i` was split off the one before it, and they still touch.
+    static func isSplit(_ i: Int, in zooms: [Zoom]) -> Bool {
+        i > 0 && i < zooms.count && zooms[i].continues == true && abs(zooms[i].start - zooms[i - 1].end) < 0.001
+    }
+
+    /// `zooms` with the split between number `i` and the one before it moved to `time`, as far as both parts allow.
+    static func movingSplit(_ i: Int, in zooms: [Zoom], to time: Double) -> [Zoom] {
+        let low = zooms[i - 1].start + shortest, high = zooms[i].end - shortest
+        guard low <= high else { return zooms }
+        var result = zooms
+        result[i].start = min(max(time, low), high)
+        result[i - 1].end = result[i].start
+        return result
     }
 }
 
@@ -220,7 +247,7 @@ nonisolated struct ZoomPlan: Sendable {
         // How far it's zoomed in (as a logarithm, so in and out look equally fast) and the view's middle each ease to their target.
         var depth = Spring(value: 0), x = Spring(value: 0.5), y = Spring(value: 0.5)
         var target = CGPoint(x: 0.5, y: 0.5)
-        var own: ArraySlice<PointerTrack.Sample> = []   // the current zoom's clicks
+        var own: ArraySlice<PointerTrack.Sample> = []   // the current zoom's clicks, with those of the parts it was split into
         var index = 0, entered = -1, move = 0
         var result: [Camera] = []
         result.reserveCapacity(Int(duration * Self.fps) + 1)
@@ -234,18 +261,34 @@ nonisolated struct ZoomPlan: Sendable {
 
             if let zoom {
                 let half = 0.5 / zoom.amount
+                /// Moves the view no more than it takes to have `p` within `slack` of its middle.
+                func show(_ p: CGPoint, _ slack: CGFloat) {
+                    target = CGPoint(x: min(max(target.x, p.x - slack), p.x + slack), y: min(max(target.y, p.y - slack), p.y + slack))
+                }
                 if entered != index {
                     entered = index
-                    own = clicks[clicks.partitioningIndex { $0.time >= zoom.start }..<clicks.partitioningIndex { $0.time >= zoom.end }]
-                    let xs = own.map(\.point.x), ys = own.map(\.point.y)
-                    target = zoom.focus.map(placed) ?? (own.isEmpty ? mouse ?? target
-                                            : CGPoint(x: (xs.min()! + xs.max()!) / 2, y: (ys.min()! + ys.max()!) / 2))
+                    var first = index, last = index
+                    while Zooms.isSplit(first, in: zooms) { first -= 1 }
+                    while Zooms.isSplit(last + 1, in: zooms) { last += 1 }
+                    own = clicks[clicks.partitioningIndex { $0.time >= zooms[first].start }..<clicks.partitioningIndex { $0.time >= zooms[last].end }]
+                    if let focus = zoom.focus {
+                        target = placed(focus)
+                    } else if first < index {
+                        // Split off and otherwise the same: nothing changes. At another amount, keep the latest click in view.
+                        if zoom.amount != zooms[index - 1].amount || zooms[index - 1].focus != nil,
+                           let p = own.last(where: { $0.time <= t })?.point ?? own.first?.point ?? mouse { show(p, half * 0.6) }
+                    } else if let click = own.first?.point {
+                        let xs = own.map(\.point.x), ys = own.map(\.point.y)
+                        target = CGPoint(x: (xs.min()! + xs.max()!) / 2, y: (ys.min()! + ys.max()!) / 2)
+                        show(click, half * 0.8)   // they may not all fit at an amount set by hand
+                    } else {
+                        target = mouse ?? target
+                    }
                 }
                 // Follow the mouse once it nears the edge of the view, but not when it's off somewhere else.
                 if zoom.focus == nil, let p = mouse, let anchor = own.isEmpty ? p : own.last(where: { $0.time <= t })?.point,
                    Self.near(p, anchor, zoom.amount) {
-                    let slack = half * 0.6
-                    target = CGPoint(x: min(max(target.x, p.x - slack), p.x + slack), y: min(max(target.y, p.y - slack), p.y + slack))
+                    show(p, half * 0.6)
                 }
                 target = CGPoint(x: min(max(target.x, half), 1 - half), y: min(max(target.y, half), 1 - half))
             }

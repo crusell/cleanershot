@@ -41,7 +41,7 @@ Capture an area, a window or the whole screen, record video, and keep everything
 | **Click highlights** | A ring appears at every click in the recording. |
 | **Countdown** | An optional 3-second countdown before recording starts. |
 | **Record with Zoom & Focus** (Beta) | Zooms in smoothly where you work: it stays in while you click, type or scroll in one place, pans to the next spot if it's near, and zooms out when you pause or move away. Amount, speed and timing are in Settings › Zoom. |
-| **Zooms on the timeline** | Each zoom is a block under the clips: move it, change its length and amount, pin it to one spot, remove it or add your own. *Automatic Zooms* brings the app's own back. |
+| **Zooms on the timeline** | Each zoom is a block under the clips: move it, change its length and amount, pin it to one spot, split it to change the amount partway, remove it or add your own. *Automatic Zooms* brings the app's own back. |
 | **Pointer** | In a zoom recording the editor draws the mouse pointer itself: smooth, sharp at any zoom, at the size you choose, and hidden while it rests if you like. |
 | **Crop** | Crop a recording to any shape, or to 16:9, 1:1 or 9:16. The original stays whole; exports contain only what's inside. |
 | **Move the webcam** | Drag the webcam in the editor's preview, also partly or entirely off the screen picture: the background grows to hold it. |
