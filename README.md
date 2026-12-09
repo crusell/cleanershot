@@ -9,6 +9,8 @@ Capture an area, a window or the whole screen, record video, and keep everything
 
 **[⬇ Download CleanerShot for macOS](https://github.com/crusell/cleanershot/releases/latest/download/CleanerShot.dmg)** · [Website](https://cleanerapps.dev/shot/) · notarized, universal, macOS 26+ · [Install notes](#install)
 
+☕ [Buy me a coffee](https://buymeacoffee.com/crusell)
+
 ---
 
 ## Why CleanerShot
