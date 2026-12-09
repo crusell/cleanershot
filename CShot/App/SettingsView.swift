@@ -76,6 +76,10 @@ struct SettingsView: View {
             Section("After capture") {
                 Toggle("Copy screenshot to clipboard", isOn: $settings.autoCopy)
                 Toggle("Show in drawer", isOn: $settings.showDrawerAfterCapture)
+                Picker("Hide drawer", selection: $settings.drawerHideSeconds) {
+                    Text("Never").tag(0)
+                    ForEach([5, 10, 30], id: \.self) { Text("After \($0) seconds").tag($0) }
+                }
                 Toggle("Open annotation editor", isOn: $settings.openEditorAfterCapture)
             }
             Section("Remove from drawer after") {

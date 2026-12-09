@@ -6,6 +6,7 @@ import SwiftUI
 final class DrawerPanel {
     private let store: DrawerStore
     private let panel: NSPanel
+    private var hideTask: Task<Void, Never>?
 
     init(store: DrawerStore, actions: DrawerActions) {
         self.store = store
@@ -19,13 +20,26 @@ final class DrawerPanel {
     var isVisible: Bool { panel.isVisible }
     var frame: CGRect { panel.frame }
 
-    func show() {
+    /// With `hidingAfter` seconds (0 = never), hides itself then, but not while the pointer is on it or a button is held (e.g. dragging a card out).
+    func show(hidingAfter seconds: Int = 0) {
         guard !store.items.isEmpty else { return hide() }
         layout()
         panel.orderFrontRegardless()
+        hideTask?.cancel()
+        guard seconds > 0 else { return }
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            while !Task.isCancelled, let self {
+                if !panel.frame.contains(NSEvent.mouseLocation), NSEvent.pressedMouseButtons == 0 { return hide() }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 
-    func hide() { panel.orderOut(nil) }
+    func hide() {
+        hideTask?.cancel()
+        panel.orderOut(nil)
+    }
 
     func toggle() { isVisible ? hide() : show() }
 

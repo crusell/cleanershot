@@ -108,6 +108,8 @@ final class Settings {
     var autoCopy: Bool { didSet { d.set(autoCopy, forKey: "autoCopy") } }
     var shutterSound: Bool { didSet { d.set(shutterSound, forKey: "shutterSound") } }
     var showDrawerAfterCapture: Bool { didSet { d.set(showDrawerAfterCapture, forKey: "showDrawer") } }
+    /// Hide the drawer this long after a capture shows it; 0 = keep it open.
+    var drawerHideSeconds: Int { didSet { d.set(drawerHideSeconds, forKey: "drawerHideSeconds") } }
     var openEditorAfterCapture: Bool { didSet { d.set(openEditorAfterCapture, forKey: "openEditor") } }
     var hideDesktopIcons: Bool { didSet { d.set(hideDesktopIcons, forKey: "hideDesktopIcons") } }
     var selfTimerSeconds: Int { didSet { d.set(selfTimerSeconds, forKey: "selfTimerSeconds") } }
@@ -169,6 +171,7 @@ final class Settings {
         autoCopy = d.bool(forKey: "autoCopy")
         shutterSound = d.bool(forKey: "shutterSound")
         showDrawerAfterCapture = d.bool(forKey: "showDrawer")
+        drawerHideSeconds = d.integer(forKey: "drawerHideSeconds")
         openEditorAfterCapture = d.bool(forKey: "openEditor")
         hideDesktopIcons = d.bool(forKey: "hideDesktopIcons")
         selfTimerSeconds = d.integer(forKey: "selfTimerSeconds")

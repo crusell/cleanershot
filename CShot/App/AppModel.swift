@@ -223,13 +223,13 @@ final class AppModel {
     /// After saving in the editor: refresh the card, show the drawer and shrink the editor into it.
     private func editorSaved(_ url: URL) {
         store.add(url)
-        drawer.show()
+        drawer.show(hidingAfter: settings.drawerHideSeconds)
         EditorWindows.shared.close(url, into: drawer.isVisible ? drawer.frame : nil)
     }
 
     private func added(_ url: URL) {
         store.add(url)
-        if settings.showDrawerAfterCapture { drawer.show() }
+        if settings.showDrawerAfterCapture { drawer.show(hidingAfter: settings.drawerHideSeconds) }
     }
 
     private func show(_ error: Error) {

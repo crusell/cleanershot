@@ -57,7 +57,7 @@ Capture an area, a window or the whole screen, record video, and keep everything
 | **Annotation editor** | Arrows, rectangles, ellipses, lines, pen, text, highlighter, pixelate (blur), numbered steps and crop. Includes colours, stroke sizes, select/move, delete, and undo/redo. |
 | **Background tool** | Put a screenshot on a gradient with padding, rounded corners and a shadow, ready to share. |
 | **Pin to screen** | Float a screenshot above all windows. Drag to move, resize from the edges, scroll to fade, double-click to close. |
-| **Drawer** | Every capture lands in a floating Liquid Glass drawer. Drag it into any app; annotate, pin, copy, reveal or trash it; double-click to edit. The drawer remembers your captures between launches. |
+| **Drawer** | Every capture lands in a floating Liquid Glass drawer. Drag it into any app; annotate, pin, copy, reveal or trash it; double-click to edit. The drawer remembers your captures between launches, and can hide itself a few seconds after a capture. |
 | **Share links** | *Copy Link* uploads a capture to **your own Cloudflare account** and copies a link on **your own domain**, with a clean viewer page, optional expiry and delete. A guide sets up the Worker and R2 bucket for you. See [Sharing](docs/SHARING.md). |
 | **Clipboard** | Screenshots are copied automatically (optional). |
 

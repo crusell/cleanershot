@@ -128,11 +128,9 @@ private struct DrawerCard: View {
 
     private var thumbnailLayer: some View {
         ZStack {
-            if let thumbnail {
-                Image(nsImage: thumbnail).resizable().aspectRatio(contentMode: .fill)
-            } else {
-                Rectangle().fill(.quaternary)
-            }
+            // The whole capture, whatever its shape: a wide, short one would lose its sides if it filled the card.
+            Rectangle().fill(.quaternary)
+            if let thumbnail { Image(nsImage: thumbnail).resizable().scaledToFit() }
         }
         .frame(width: 200, height: 125)
         .contentShape(.rect)
