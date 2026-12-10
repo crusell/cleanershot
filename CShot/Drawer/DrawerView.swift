@@ -6,6 +6,9 @@ struct DrawerView: View {
     let store: DrawerStore
     let actions: DrawerActions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Bumped when the Mac, its displays or the user's session wake up, so the cards decode their pictures again:
+    /// after a long while open the drawer could show gray cards until hovered (#1).
+    @State private var wakes = 0
 
     var body: some View {
         GlassEffectContainer(spacing: 10) {
@@ -13,7 +16,7 @@ struct DrawerView: View {
                 ScrollView {
                     LazyVStack(spacing: 10) {
                         ForEach(store.items) {
-                            DrawerCard(item: $0, store: store, actions: actions).transition(cardTransition)
+                            DrawerCard(item: $0, store: store, actions: actions, wakes: wakes).transition(cardTransition)
                         }
                     }
                     .padding(.vertical, 2)
@@ -32,7 +35,16 @@ struct DrawerView: View {
         }
         .padding(8)
         .animation(reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.28), value: store.items)
+        .onReceive(Self.wakeUps) { _ in wakes += 1 }
     }
+
+    private static let wakeUps = {
+        let center = NSWorkspace.shared.notificationCenter
+        return center.publisher(for: NSWorkspace.didWakeNotification)
+            .merge(with: center.publisher(for: NSWorkspace.screensDidWakeNotification),
+                   center.publisher(for: NSWorkspace.sessionDidBecomeActiveNotification))
+            .receive(on: DispatchQueue.main)
+    }()
 
     private var cardTransition: AnyTransition {
         reduceMotion ? .opacity : .asymmetric(
@@ -56,6 +68,7 @@ private struct DrawerCard: View {
     let item: DrawerItem
     let store: DrawerStore
     let actions: DrawerActions
+    let wakes: Int
     @State private var thumbnail: NSImage?
     @State private var hovering = false
 
@@ -103,7 +116,7 @@ private struct DrawerCard: View {
             if store.uploads[item.url] != nil { Button("Cancel Upload") { actions.cancelShare(item) } }
             Button("Remove from Drawer") { store.remove(item) }
         }
-        .task(id: item.id) { thumbnail = await Thumbnail.load(item) }
+        .task(id: "\(item.id) \(wakes)") { thumbnail = await Thumbnail.load(item) }
     }
 
     /// The card's actions, shared by the hover toolbar, context menu and VoiceOver.
