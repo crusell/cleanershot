@@ -61,8 +61,9 @@ struct VideoEffects: Codable, Equatable {
 
     /// The zooms to show, in the same terms as `video.track`: the user's own if there are any, else automatic.
     func zooms(for video: EditedVideo) -> [Zoom] {
-        guard autoZoom, let track = video.track else { return [] }
-        guard let own = video.zooms else { return ZoomPlan.automatic(track: track, duration: video.clips.editedDuration, style: zoom) }
+        guard let track = video.track else { return [] }
+        // Zooms added by hand count even with the automatic ones off.
+        guard let own = video.zooms else { return autoZoom ? ZoomPlan.automatic(track: track, duration: video.clips.editedDuration, style: zoom) : [] }
         return video.clips.edited(own).map { zoom in
             var z = zoom
             if let crop = video.crop, let focus = zoom.focus { z.focus = crop.inside(focus) }

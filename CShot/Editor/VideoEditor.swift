@@ -70,6 +70,8 @@ final class VideoEditorModel {
     private(set) var position = 0.0          // playhead, in the original's time
     private(set) var isPlaying = false
     private(set) var isExporting = false
+    /// 0...1 while exporting.
+    private(set) var exportProgress = 0.0
     private(set) var status = ""
     var selected = 0
     var effects = Settings.shared.videoEffects {
@@ -155,7 +157,7 @@ final class VideoEditorModel {
     // MARK: Zooms
 
     var canAddZoom: Bool {
-        effects.autoZoom && recording?.track != nil
+        recording?.track != nil
             && Zooms.adding(at: position, length: 3, amount: effects.zoom.amount, to: zooms, duration: clips.duration) != nil
     }
 
@@ -166,7 +168,10 @@ final class VideoEditorModel {
         return new.index
     }
 
-    var canSplitZoom: Bool { effects.autoZoom && Zooms.splitting(at: position, in: zooms) != nil }
+    var canSplitZoom: Bool { Zooms.splitting(at: position, in: zooms) != nil }
+
+    /// The zoom whose details are open, else the one at the playhead.
+    var currentZoom: Int? { openZoom ?? zooms.firstIndex { position >= $0.start && position < $0.end } }
 
     /// Splits the zoom at the playhead; returns the second part's number.
     func splitZoom() -> Int? {
@@ -403,6 +408,12 @@ final class VideoEditorModel {
             else { throw CaptureError.writeFailed }
             session.videoComposition = composition
             let out = Library.newURL(ext: ext)
+            let watch = Task {
+                for await state in session.states(updateInterval: 0.1) {
+                    if case .exporting(let progress) = state { self.exportProgress = progress.fractionCompleted }
+                }
+            }
+            defer { watch.cancel() }
             try await session.export(to: out, as: type)
             return out
         }
@@ -412,7 +423,9 @@ final class VideoEditorModel {
         run("Making GIF…") { _, video, composition in
             let out = Library.newURL(ext: "gif")
             nonisolated(unsafe) let asset = video.asset   // made for this export; nothing changes it
-            try await GIFMaker.make(from: asset, composition: composition, range: CMTimeRange(start: .zero, duration: asset.load(.duration)), to: out)
+            try await GIFMaker.make(from: asset, composition: composition, range: CMTimeRange(start: .zero, duration: asset.load(.duration)), to: out) {
+                self.exportProgress = $0
+            }
             return out
         }
     }
@@ -423,6 +436,7 @@ final class VideoEditorModel {
         isPlaying = false
         status = message
         isExporting = true
+        exportProgress = 0
         let clips = clips, crop = crop, place = webcamPlace, zooms = ownZooms, effects = effects, subtitles = visibleSubtitles
         Task {
             do {
@@ -456,7 +470,10 @@ private struct VideoEditorView: View {
                 VStack(spacing: 10) {
                     editBar
                     Timeline(model: model).frame(height: 56)
-                    if model.recording?.track != nil { ZoomLane(model: model).frame(height: 22) }
+                    if model.recording?.track != nil {
+                        ZoomLane(model: model).frame(height: 22)
+                        HStack(spacing: 8) { ZoomButtons(model: model); Spacer() }.buttonStyle(.glass).controlSize(.small)
+                    }
                     exportBar
                 }
                 .padding(12)
@@ -477,7 +494,6 @@ private struct VideoEditorView: View {
             Text("\(time(model.clips.nearestEdited(model.position))) / \(time(model.clips.editedDuration))")
                 .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
             Spacer()
-            if model.recording?.track != nil { ZoomButtons(model: model) }
             if model.hasWebcam {
                 Picker("Layout", selection: $model.layout) {
                     ForEach(VideoLayout.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -518,6 +534,7 @@ private struct VideoEditorView: View {
                 .disabled(model.recording?.hasSound != true)
                 .help(model.recording?.hasSound == false ? "This recording has no sound" : "Turn speech into subtitles")
                 .popover(isPresented: $showSubtitles) { SubtitlesView(model: model) }
+            if model.isExporting { ProgressView(value: model.exportProgress).frame(width: 140) }
             Text(model.status).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             Spacer()
             Picker("Quality", selection: $settings.exportQuality) {
@@ -602,7 +619,8 @@ private struct PlayerView: NSViewRepresentable {
 enum GIFMaker {
     /// 15 fps, max 960 px wide, looping.
     @concurrent
-    nonisolated static func make(from asset: AVAsset, composition: AVVideoComposition?, range: CMTimeRange, to url: URL, fps: Int = 15) async throws {
+    nonisolated static func make(from asset: AVAsset, composition: AVVideoComposition?, range: CMTimeRange, to url: URL, fps: Int = 15,
+                                 progress: @MainActor @Sendable (Double) -> Void) async throws {
         let gen = AVAssetImageGenerator(asset: asset)
         gen.videoComposition = composition
         gen.appliesPreferredTrackTransform = true
@@ -618,8 +636,11 @@ enum GIFMaker {
         }
         CGImageDestinationSetProperties(dest, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
         let frameProps = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 1.0 / Double(fps)]] as CFDictionary
+        var done = 0
         for await result in gen.images(for: times) {
             if let image = try? result.image { CGImageDestinationAddImage(dest, image, frameProps) }
+            done += 1
+            await progress(Double(done) / Double(count))
         }
         guard CGImageDestinationFinalize(dest) else { throw CaptureError.writeFailed }
     }

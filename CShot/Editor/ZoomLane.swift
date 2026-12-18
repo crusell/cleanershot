@@ -15,7 +15,7 @@ struct ZoomLane: View {
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 6).fill(.quaternary)
                 if model.zooms.isEmpty {
-                    Text(model.effects.autoZoom ? "No zooms" : "Zoom is off").font(.caption2).foregroundStyle(.tertiary).frame(maxWidth: .infinity)
+                    Text(model.effects.autoZoom ? "No zooms" : "No zooms: automatic zooms are off").font(.caption2).foregroundStyle(.tertiary).frame(maxWidth: .infinity)
                 }
                 ForEach(Array(model.zooms.enumerated()), id: \.offset) { i, zoom in
                     block(i, zoom, width: max(8, (zoom.end - zoom.start) * scale), scale: scale).offset(x: zoom.start * scale)
@@ -85,22 +85,24 @@ struct ZoomLane: View {
     }
 }
 
-/// For the editor's toolbar.
+/// Under the zoom lane.
 struct ZoomButtons: View {
     let model: VideoEditorModel
 
     var body: some View {
         Button("Add Zoom", systemImage: "plus.magnifyingglass") { model.openZoom = model.addZoom() }
-            .labelStyle(.iconOnly)
             .disabled(!model.canAddZoom)
             .help("Zoom in at the playhead")
         Button("Split Zoom", systemImage: "scissors") { model.openZoom = model.splitZoom() }
-            .labelStyle(.iconOnly)
             .keyboardShortcut("b", modifiers: [.command, .shift])
             .disabled(!model.canSplitZoom)
             .help("Split the zoom at the playhead, to change how far it zooms in from there (⇧⌘B)")
+        Button("Remove Zoom", systemImage: "minus.magnifyingglass") {
+            if let i = model.currentZoom { model.openZoom = nil; model.removeZoom(i) }
+        }
+            .disabled(model.currentZoom == nil)
+            .help("Remove the zoom at the playhead")
         Button("Automatic Zooms", systemImage: "wand.and.sparkles") { model.openZoom = nil; model.automaticZooms() }
-            .labelStyle(.iconOnly)
             .disabled(!model.hasOwnZooms)
             .help("Throw away your changes to the zooms and let CleanerShot place them again")
     }
