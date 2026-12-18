@@ -91,6 +91,8 @@ final class VideoEditorModel {
     }
     private(set) var subtitleStatus = ""
     private(set) var isTranscribing = false
+    /// 0...1 when Eave can tell how far it is.
+    private(set) var subtitleProgress: Double?
     @ObservationIgnored private var transcription: Task<Void, Never>?
 
     var canZoom: Bool { recording?.track?.clicks.isEmpty == false }
@@ -360,13 +362,14 @@ final class VideoEditorModel {
         let silenced = engine == .eave ? clips.all.filter(\.isCut).map { $0.start...$0.end } : []
         isTranscribing = true
         subtitleStatus = "Reading the sound…"
+        subtitleProgress = nil
         transcription = Task {
             do {
                 if engine == .eave, login == nil { throw SubtitleError.notConnected }
                 let audio = try await SpeechAudio.extract(from: url, silenced: silenced)
                 defer { try? FileManager.default.removeItem(at: audio) }
                 let cues = if engine == .eave, let login {
-                    try await login.transcribe(audio, language: language, translation: translation.isEmpty ? nil : translation) { self.subtitleStatus = $0 }
+                    try await login.transcribe(audio, language: language, translation: translation.isEmpty ? nil : translation) { self.subtitleStatus = $0; self.subtitleProgress = $1 }
                 } else {
                     try await LocalTranscriber.transcribe(audio, language: language) { self.subtitleStatus = $0 }
                 }

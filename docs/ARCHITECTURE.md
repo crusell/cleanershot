@@ -47,6 +47,7 @@ CShot/
 │   ├── SpeechAudio.swift       A recording's sound as a small file
 │   ├── LocalTranscriber.swift  Apple's on-device speech models
 │   ├── Eave.swift              Eave server client and login
+│   ├── EaveProgress.swift      Eave's time estimate -> status and progress (unit-tested)
 │   ├── SubtitleDrawing.swift   Draws them into a frame
 │   └── SubtitlesView.swift     Settings pane and editor popover
 ├── Tools/

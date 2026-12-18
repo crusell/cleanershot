@@ -46,8 +46,8 @@ nonisolated struct EaveLogin: Codable, Equatable, Sendable {
 
     /// Uploads `audio`, waits for the subtitles and deletes the job again. `translation` is one of `languages`, or nil.
     @concurrent
-    func transcribe(_ audio: URL, language: String, translation: String?, status: @MainActor @Sendable (String) -> Void) async throws -> [Cue] {
-        await status("Uploading to Eave…")
+    func transcribe(_ audio: URL, language: String, translation: String?, status: @MainActor @Sendable (String, Double?) -> Void) async throws -> [Cue] {
+        await status("Uploading to Eave…", nil)
         let code = Locale(identifier: language).language.languageCode?.identifier ?? ""
         let spoken = code == "nb" ? "no" : code
         var fields = [("language", Self.languages.contains(spoken) ? spoken : "auto"), ("enable_srt", "true"), ("enable_summary", "false"),
@@ -59,9 +59,9 @@ nonisolated struct EaveLogin: Codable, Equatable, Sendable {
         // Not part of this task, so it also happens when the user cancels.
         defer { Task.detached { _ = try? await send(request("jobs/\(job)", method: "DELETE")) } }
 
-        struct Job: Decodable { let status: String; let error: String? }
-        await status("Transcribing with Eave…")
-        var failures = 0
+        struct Job: Decodable { let status: String; let error: String?; let eta: EaveETA? }
+        await status("Transcribing with Eave…", nil)
+        var failures = 0, progress = EaveProgress()
         while true {
             try await Task.sleep(for: .seconds(3))
             let state: Job
@@ -73,6 +73,8 @@ nonisolated struct EaveLogin: Codable, Equatable, Sendable {
             failures = 0
             if state.status == "completed" { break }
             if state.status == "failed" || state.status == "cancelled" { throw SubtitleError.eave(state.error ?? "Eave couldn't transcribe this recording.") }
+            let shown = progress.update(status: state.status, eta: state.eta, now: ProcessInfo.processInfo.systemUptime)
+            await status(shown.text, shown.fraction)
         }
         struct Result: Decodable { let srt_text: String?; let translated_srts: [String: String]? }
         let result = try await decode(Result.self, send(request("jobs/\(job)/result")))

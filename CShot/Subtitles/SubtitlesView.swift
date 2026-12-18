@@ -118,7 +118,8 @@ struct SubtitlesView: View {
             Section { SubtitleOptions() }.disabled(model.isTranscribing)
             Section {
                 HStack {
-                    if model.isTranscribing { ProgressView().controlSize(.small) }
+                    if let progress = model.subtitleProgress, model.isTranscribing { ProgressView(value: progress).frame(width: 80) }
+                    else if model.isTranscribing { ProgressView().controlSize(.small) }
                     Text(model.subtitleStatus).font(.callout).foregroundStyle(.secondary)
                     Spacer()
                     if model.isTranscribing { Button("Cancel") { model.cancelSubtitles() } }
