@@ -19,6 +19,8 @@ nonisolated struct FrameRenderer: @unchecked Sendable {
     /// Layouts and when they start, in order.
     let layouts: [(start: Double, layout: VideoLayout)]
     let subtitles: SubtitleDrawing?
+    /// Drawn on the screen picture, so they move with it.
+    let annotations: AnnotationDrawing?
 
     private static let transition = 0.45
 
@@ -88,7 +90,15 @@ nonisolated struct FrameRenderer: @unchecked Sendable {
         }
     }
 
-    private func screen(_ source: CIImage, _ stage: Stage, _ camera: ZoomPlan.Camera, at time: Double) -> CIImage {
+    /// Where the shown screen picture's pixels (`size` of them) land on the canvas at `time`: what the editor's
+    /// annotation handles go by. `webcam`: the video has one.
+    func placement(of size: CGSize, at time: Double, webcam: Bool) -> CGAffineTransform {
+        let camera = plan?.camera(at: time) ?? ZoomPlan.Camera()
+        return placement(of: size, webcam ? stage(at: time, camera) : stage(.screen, camera), camera).place
+    }
+
+    /// `place` moves the screen picture's pixels to the canvas; `outer` is the zoom across the whole picture.
+    private func placement(of size: CGSize, _ stage: Stage, _ camera: ZoomPlan.Camera) -> (place: CGAffineTransform, outer: CGAffineTransform) {
         // The camera looks at the screen picture, wherever the layout has put it.
         var camera = camera
         camera.center.x += (stage.screen.midX - content.midX) / canvas.width * (1 - stage.split)
@@ -102,13 +112,19 @@ nonisolated struct FrameRenderer: @unchecked Sendable {
         inner = inner.keptInside.weakened(stage.split)
 
         // Scale the source only once, straight to its place on screen, so zoomed text stays as sharp as it can.
-        let place = CGAffineTransform(scaleX: 1 / source.extent.width, y: 1 / source.extent.height)
+        let place = CGAffineTransform(scaleX: 1 / size.width, y: 1 / size.height)
             .concatenating(inner.transform(CGSize(width: 1, height: 1)))
             .concatenating(CGAffineTransform(scaleX: stage.screen.width, y: stage.screen.height))
             .concatenating(CGAffineTransform(translationX: stage.screen.minX, y: stage.screen.minY))
             .concatenating(outer)
+        return (place, outer)
+    }
+
+    private func screen(_ source: CIImage, _ stage: Stage, _ camera: ZoomPlan.Camera, at time: Double) -> CIImage {
+        let (place, outer) = placement(of: source.extent.size, stage, camera)
         let frame = CGRect(origin: .zero, size: canvas)
         var video = source.clampedToExtent().transformed(by: place).cropped(to: frame)
+        if let annotations { video = annotations.add(to: video, at: time, place: place, frame: frame) }
         // The pointer goes the same way in one step, from its own large picture: sharp however far it's zoomed in.
         if let image = pointer?.image(at: time, on: source.extent.size) {
             video = image.transformed(by: place, highQualityDownsample: true).cropped(to: frame).composited(over: video)

@@ -32,6 +32,10 @@ CShot/
 │   ├── EditorWindow.swift      One window per file
 │   ├── ZoomPlan.swift          Activity -> zooms -> smooth camera moves (unit-tested)
 │   ├── ZoomLane.swift          Zooms on the timeline
+│   ├── VideoAnnotation.swift   Callouts, arrows, boxes, steps, spotlight, blur: model, time editing, saving (unit-tested)
+│   ├── AnnotationDrawing.swift Draws them onto each frame's screen picture
+│   ├── AnnotationLane.swift    Annotations on the timeline, their buttons and details popover
+│   ├── AnnotationHandles.swift Selecting, moving and resizing them on the preview
 │   ├── CursorPath.swift        The mouse's path, smoothed for drawing the pointer (unit-tested)
 │   ├── VideoCrop.swift         A recording's crop (unit-tested)
 │   ├── VideoCropView.swift     Crop mode in the video editor
@@ -93,7 +97,11 @@ The selected area is captured about every 150 ms. Each frame is reduced to a nar
 
 A zoom recording is the `.mov` (pointer included, so it looks right in Finder, Copy and Share), plus what the editor needs: the pointer track and activity in extended attributes, the webcam as `… (webcam).mov`, and the screen without the pointer as `… (no pointer).mov`. If the pointerless file or the pointer shapes are missing (older recordings, a renamed file, a failed second stream), the editor uses the `.mov` as it is and draws no pointer.
 
-Each frame goes: crop → pointer → zoom camera → background and canvas (`VideoCanvas`, which grows when the webcam is moved off the picture) → webcam → subtitles. `ZoomPlan.automatic` decides the zooms from the track, in edited time and within the crop; zooms changed on the timeline replace them (`com.cshot.zooms.v1`, in the original's time like clips). The camera is the same spring simulation either way.
+Each frame goes: crop → annotations → pointer → zoom camera → background and canvas (`VideoCanvas`, which grows when the webcam is moved off the picture) → webcam → subtitles. `ZoomPlan.automatic` decides the zooms from the track, in edited time and within the crop; zooms changed on the timeline replace them (`com.cshot.zooms.v1`, in the original's time like clips). The camera is the same spring simulation either way.
+
+## Annotations
+
+Annotations (`com.cshot.annotations.v1`) are kept like zooms: times in the original's, cut parts handled by `Clips.edited`, and points in 0...1 of the whole screen picture, so a crop only changes which part is shown. They're drawn onto the screen picture before `FrameRenderer` places it on the canvas, with the same transform as the pointer, so they **move and zoom with the screen content**: an arrow keeps pointing at its button while the camera zooms in, and they're clipped to the screen's rounded frame. Sizes go by the whole screen's shorter side. Text, arrows, boxes and step markers are drawn once with Core Graphics, sharp enough for the closest zoom, and only placed per frame; blur and spotlight are Core Image filters on the frame itself. The editor's handles use `FrameRenderer.placement(of:at:webcam:)`, the transform the frame used, so they sit exactly on the picture at the playhead.
 
 ## Coordinate spaces
 
