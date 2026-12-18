@@ -31,9 +31,12 @@ struct VideoEffects: Codable, Equatable {
     }
 
     /// The effects for `video`, or nil when there's nothing to apply. `zooms` come from `zooms(for:)`, `subtitles` are
-    /// in edited time. Fewer than 60 frames a second count as something to apply.
-    func composition(for video: EditedVideo, zooms: [Zoom], subtitles: [Cue], drawn: DrawnBackground, fps: Int32 = 60) async throws -> AVVideoComposition? {
-        guard background || !zooms.isEmpty || video.webcam != nil || !subtitles.isEmpty || video.drawsPointer || video.crop != nil || fps != 60,
+    /// in edited time, `annotations` as saved. Fewer than 60 frames a second count as something to apply.
+    func composition(for video: EditedVideo, zooms: [Zoom], subtitles: [Cue], annotations: [VideoAnnotation] = [], drawn: DrawnBackground,
+                     fps: Int32 = 60) async throws -> AVVideoComposition? {
+        let annotations = Self.annotations(annotations, in: video)
+        guard background || !zooms.isEmpty || video.webcam != nil || !subtitles.isEmpty || !annotations.isEmpty || video.drawsPointer
+                || video.crop != nil || fps != 60,
               video.screen != kCMPersistentTrackID_Invalid else { return nil }
         let duration = try await video.asset.load(.duration)
 
@@ -50,13 +53,31 @@ struct VideoEffects: Codable, Equatable {
                                      backdrop: background || layout.grown ? drawn.backdrop(for: [canvas.width, canvas.height, CGFloat(gradient), useImage ? 1 : 0]) { backdrop(canvas) } : nil,
                                      shadow: background ? drawn.shadow(for: [canvas.width, canvas.height, content.minX, content.minY, content.width, content.height]) { shadow(canvas, content, radius) } : nil,
                                      layouts: video.clips.timeline.map { ($0.start, $0.clip.layout) },
-                                     subtitles: subtitles.isEmpty ? nil : SubtitleDrawing(subtitles, canvas: canvas))
+                                     subtitles: subtitles.isEmpty ? nil : SubtitleDrawing(subtitles, canvas: canvas),
+                                     annotations: annotations.isEmpty ? nil : annotationDrawing(annotations, video: video, content: content, zooms: zooms))
         let instruction = EffectsInstruction(timeRange: CMTimeRange(start: .zero, duration: duration), screen: video.screen,
                                              webcam: video.webcam, renderer: renderer)
         // A still screen records few frames; render a steady rate so the camera moves smoothly over it.
         return AVVideoComposition(configuration: .init(
             customVideoCompositorClass: EffectsCompositor.self, frameDuration: CMTime(value: 1, timescale: fps),
             instructions: [instruction], renderSize: canvas, sourceTrackIDForFrameTiming: kCMPersistentTrackID_Invalid))
+    }
+
+    /// `annotations` (original time, whole screen) in edited time and the shown picture's terms.
+    static func annotations(_ annotations: [VideoAnnotation], in video: EditedVideo) -> [VideoAnnotation] {
+        video.clips.edited(annotations).map { n in
+            var e = n
+            if let crop = video.crop { e.a = crop.inside(n.a); e.b = crop.inside(n.b) }
+            return e
+        }
+    }
+
+    /// Sizes go by the whole screen, so cropping doesn't change them; pictures are drawn sharp enough for the closest zoom.
+    private func annotationDrawing(_ annotations: [VideoAnnotation], video: EditedVideo, content: CGRect, zooms: [Zoom]) -> AnnotationDrawing {
+        let crop = video.crop?.rect ?? CGRect(x: 0, y: 0, width: 1, height: 1), source = video.source.size
+        let closest = zooms.map(\.amount).max() ?? 1
+        return AnnotationDrawing(annotations, source: source, side: min(source.width / crop.width, source.height / crop.height),
+                                 duration: video.clips.editedDuration, sharpness: content.width / max(source.width, 1) * max(closest, 1))
     }
 
     /// The zooms to show, in the same terms as `video.track`: the user's own if there are any, else automatic.

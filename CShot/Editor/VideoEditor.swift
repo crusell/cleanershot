@@ -59,6 +59,19 @@ final class VideoEditorModel {
     /// The zoom whose details are open.
     var openZoom: Int?
     var hasOwnZooms: Bool { ownZooms != nil }
+    /// Callouts, arrows and the like, in the original's time; drawn in this order.
+    private(set) var annotations: [VideoAnnotation] = []
+    /// The annotation with handles on the preview.
+    var selectedAnnotation: UUID?
+    /// The annotation whose details are open.
+    var openAnnotation: UUID?
+    /// An annotation on the lane or the preview has the keyboard, so ⌫ removes that and not a part of the video.
+    var laneAnnotationFocused = false
+    var canvasAnnotationFocused = false
+    var annotationFocused: Bool { laneAnnotationFocused || canvasAnnotationFocused }
+    /// What draws the preview, for placing the annotations' handles; and whether its video has a webcam.
+    private(set) var renderer: FrameRenderer?
+    private(set) var rendererHasWebcam = false
     /// Where the webcam was dragged to; nil for its corner.
     private(set) var webcamPlace: CGPoint?
     /// The geometry of what the preview shows.
@@ -112,6 +125,7 @@ final class VideoEditorModel {
             crop = VideoCrop.load(from: url)
             webcamPlace = WebcamPlace.load(from: url)
             ownZooms = Zooms.load(from: url, duration: recording.duration.seconds)
+            annotations = VideoAnnotations.load(from: url, duration: recording.duration.seconds)
             subtitles = Subtitles.load(from: url)
             self.recording = recording
             observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] time in
@@ -218,6 +232,84 @@ final class VideoEditorModel {
         refreshPreview()
     }
 
+    // MARK: Annotations
+
+    func annotation(_ id: UUID?) -> VideoAnnotation? { annotations.first { $0.id == id } }
+
+    /// The part of the whole screen that's shown.
+    var view: CGRect { crop?.rect ?? CGRect(x: 0, y: 0, width: 1, height: 1) }
+
+    func canAddAnnotation(_ kind: VideoAnnotation.Kind) -> Bool {
+        recording != nil && VideoAnnotations.make(kind, at: position, duration: clips.duration, view: view, number: 1) != nil
+    }
+
+    /// A new annotation at the playhead, selected, with its details open.
+    func addAnnotation(_ kind: VideoAnnotation.Kind) {
+        guard let new = VideoAnnotations.make(kind, at: position, duration: clips.duration, view: view,
+                                              number: VideoAnnotations.nextNumber(annotations, at: position)) else { return }
+        player.pause()
+        isPlaying = false
+        setAnnotations(annotations + [new])
+        selectedAnnotation = new.id
+        openAnnotation = new.id
+    }
+
+    /// The selected annotation if it's at the playhead, else the top one there.
+    var currentAnnotation: UUID? {
+        if let n = annotation(openAnnotation ?? selectedAnnotation), n.visible(at: position) { return n.id }
+        return annotations.last { $0.visible(at: position) }?.id
+    }
+
+    var canSplitAnnotation: Bool { annotation(currentAnnotation).flatMap { VideoAnnotations.split($0, at: position) } != nil }
+
+    /// Splits the current annotation at the playhead and selects the second part.
+    func splitAnnotation() {
+        guard let i = annotations.firstIndex(where: { $0.id == currentAnnotation }),
+              let (first, second) = VideoAnnotations.split(annotations[i], at: position) else { return }
+        var new = annotations
+        new[i] = first
+        new.insert(second, at: i + 1)
+        setAnnotations(new)
+        selectedAnnotation = second.id
+        openAnnotation = nil
+    }
+
+    func removeAnnotation(_ id: UUID?) {
+        guard let id, annotation(id) != nil else { return }
+        if openAnnotation == id { openAnnotation = nil }
+        if selectedAnnotation == id { selectedAnnotation = nil }
+        setAnnotations(annotations.filter { $0.id != id })
+    }
+
+    /// Replaces the annotation with the same id.
+    func update(_ annotation: VideoAnnotation) {
+        guard let i = annotations.firstIndex(where: { $0.id == annotation.id }), annotations[i] != annotation else { return }
+        var new = annotations
+        new[i] = annotation
+        setAnnotations(new)
+    }
+
+    func timeAnnotation(_ id: UUID, start: Double, end: Double) {
+        guard let n = annotation(id) else { return }
+        update(VideoAnnotations.timed(n, start: start, end: end, duration: clips.duration))
+    }
+
+    /// Selects it and, if the playhead isn't on it, moves there so the preview shows it.
+    func select(_ id: UUID) {
+        selectedAnnotation = id
+        guard let n = annotation(id), !n.visible(at: position) || clips.edited(position) == nil else { return }
+        player.pause()
+        isPlaying = false
+        seek(min(n.start + VideoAnnotations.fade + 0.05, (n.start + n.end) / 2))
+    }
+
+    private func setAnnotations(_ new: [VideoAnnotation]) {
+        guard new != annotations else { return }
+        annotations = new
+        VideoAnnotations.save(new, to: url)
+        refreshPreview()
+    }
+
     /// The middle of the picture as shown, in the whole screen's terms.
     var middle: CGPoint { crop?.whole(CGPoint(x: 0.5, y: 0.5)) ?? CGPoint(x: 0.5, y: 0.5) }
 
@@ -321,8 +413,10 @@ final class VideoEditorModel {
             let video = try await EditedVideo(recording, clips, crop: crop, webcamPlace: webcamPlace, zooms: ownZooms)
             let item = AVPlayerItem(asset: video.asset)
             let shown = effects.zooms(for: video)
-            item.videoComposition = try await effects.composition(for: video, zooms: shown, subtitles: visibleSubtitles, drawn: drawn)
+            item.videoComposition = try await effects.composition(for: video, zooms: shown, subtitles: visibleSubtitles, annotations: annotations, drawn: drawn)
             guard !Task.isCancelled else { return }
+            renderer = (item.videoComposition?.instructions.first as? EffectsInstruction)?.renderer
+            rendererHasWebcam = video.webcam != nil
             canvas = effects.canvas(for: video)
             zooms = ownZooms ?? clips.original(shown)
             player.replaceCurrentItem(with: item)
@@ -437,11 +531,12 @@ final class VideoEditorModel {
         status = message
         isExporting = true
         exportProgress = 0
-        let clips = clips, crop = crop, place = webcamPlace, zooms = ownZooms, effects = effects, subtitles = visibleSubtitles
+        let clips = clips, crop = crop, place = webcamPlace, zooms = ownZooms, effects = effects, subtitles = visibleSubtitles, annotations = annotations
         Task {
             do {
                 let video = try await EditedVideo(recording, clips, crop: crop, webcamPlace: place, zooms: zooms)
-                let out = try await work(recording, video, effects.composition(for: video, zooms: effects.zooms(for: video), subtitles: subtitles, drawn: drawn, fps: fps))
+                let out = try await work(recording, video, effects.composition(for: video, zooms: effects.zooms(for: video), subtitles: subtitles,
+                                                                         annotations: annotations, drawn: drawn, fps: fps))
                 status = "Saved \(out.lastPathComponent)"
                 onExported(out)
             } catch { status = error.localizedDescription }
@@ -467,6 +562,9 @@ private struct VideoEditorView: View {
                             WebcamHandle(canvas: canvas, place: model.webcamPlace) { model.moveWebcam(to: $0) }
                         }
                     }
+                    .overlay {
+                        if !model.isPlaying, !model.isExporting, !isCut, model.layout != .camera { AnnotationHandles(model: model) }
+                    }
                 VStack(spacing: 10) {
                     editBar
                     Timeline(model: model).frame(height: 56)
@@ -474,6 +572,8 @@ private struct VideoEditorView: View {
                         ZoomLane(model: model).frame(height: 22)
                         HStack(spacing: 8) { ZoomButtons(model: model); Spacer() }.buttonStyle(.glass).controlSize(.small)
                     }
+                    AnnotationLane(model: model)
+                    HStack(spacing: 8) { AnnotationButtons(model: model); Spacer() }.buttonStyle(.glass).controlSize(.small)
                     exportBar
                 }
                 .padding(12)
@@ -514,7 +614,7 @@ private struct VideoEditorView: View {
                 .disabled(!model.canSplit)
                 .help("Split at the playhead (⌘B)")
             Button(isCut ? "Restore Part" : "Delete Part", systemImage: isCut ? "arrow.uturn.backward" : "trash") { model.toggleCut() }
-                .keyboardShortcut(model.zoomFocused ? nil : KeyboardShortcut(.delete, modifiers: []))
+                .keyboardShortcut(model.zoomFocused || model.annotationFocused ? nil : KeyboardShortcut(.delete, modifiers: []))
                 .disabled(!model.clips.canCut(model.selected))
                 .help(isCut ? "Bring the selected part back" : "Leave the selected part out of the video (⌫). Split first to mark it.")
             Button("Reset") { model.reset() }
