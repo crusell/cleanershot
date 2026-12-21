@@ -78,6 +78,7 @@ struct Annotation: Identifiable {
     var textSize: CGFloat { width * 5 }
     /// Space between a text's box and its letters.
     var textPadding: CGSize { CGSize(width: textSize * 0.5, height: textSize * 0.22) }
+    var textCornerRadius: CGFloat { textSize * 0.32 }
     var textFont: NSFont { .systemFont(ofSize: textSize, weight: .semibold) }
     /// What reads on the box: dark on the light colours.
     var textColor: Color { !filled ? color : color == .yellow || color == .white ? .black : .white }
@@ -185,7 +186,7 @@ enum AnnotationRenderer {
             let text = Text(s).font(Font(a.textFont)).foregroundStyle(a.textColor)
             let at = CGPoint(x: pt.x + a.textPadding.width, y: pt.y + a.textPadding.height)
             if a.filled {
-                shadowed.fill(Path(roundedRect: a.bounds, cornerRadius: a.textSize * 0.32, style: .continuous), with: .color(a.color))
+                shadowed.fill(Path(roundedRect: a.bounds, cornerRadius: a.textCornerRadius, style: .continuous), with: .color(a.color))
                 ctx.draw(text, at: at, anchor: .topLeading)
             } else {
                 shadowed.draw(text, at: at, anchor: .topLeading)

@@ -74,7 +74,8 @@ struct EditorView: View {
 
     /// Floats over the bottom of the canvas: colour and line width, or the crop's buttons.
     private var styleBar: some View {
-        HStack(spacing: 10) {
+        let sizes = model.stylesText ? ["Small", "Medium", "Large"] : ["Thin", "Medium", "Thick"]
+        return HStack(spacing: 10) {
             if model.tool == .crop {
                 if model.cropRect == nil {
                     Text("Drag over the part to keep").foregroundStyle(.secondary).padding(.horizontal, 4)
@@ -111,8 +112,8 @@ struct EditorView: View {
                                 .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
-                        .help((model.stylesText ? ["Small", "Medium", "Large"] : ["Thin", "Medium", "Thick"])[i])
-                        .accessibilityLabel((model.stylesText ? ["Small", "Medium", "Large"] : ["Thin", "Medium", "Thick"])[i])
+                        .help(sizes[i])
+                        .accessibilityLabel(sizes[i])
                         .accessibilityAddTraits(model.strokeSize == i ? .isSelected : [])
                     }
                 }
@@ -195,9 +196,9 @@ struct EditorView: View {
                     .fixedSize()
                     .padding(.horizontal, a.textPadding.width * vs)
                     .padding(.vertical, a.textPadding.height * vs)
-                    .background(a.filled ? a.color : .clear, in: .rect(cornerRadius: a.textSize * 0.32 * vs, style: .continuous))
+                    .background(a.filled ? a.color : .clear, in: .rect(cornerRadius: a.textCornerRadius * vs, style: .continuous))
                     .overlay {
-                        RoundedRectangle(cornerRadius: a.textSize * 0.32 * vs, style: .continuous)
+                        RoundedRectangle(cornerRadius: a.textCornerRadius * vs, style: .continuous)
                             .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: a.filled ? [] : [5, 4])).padding(-3)
                     }
                     .offset(x: p.x * vs, y: p.y * vs)

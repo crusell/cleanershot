@@ -48,8 +48,8 @@ final class EditorModel {
 
     var tool: Tool = .arrow { didSet { if tool != .crop { cropRect = nil }; selection = nil } }
     /// Picking a colour or width also restyles the selected annotation.
-    var color: Color = .red { didSet { restyle { $0.color = color } } }
-    var strokeSize = 1 { didSet { restyle { $0.width = lineWidth } } }   // 0 thin, 1 medium, 2 thick
+    var color: Color = .red { didSet { if color != oldValue { restyle { $0.color = color } } } }
+    var strokeSize = 1 { didSet { if strokeSize != oldValue { restyle { $0.width = lineWidth } } } }   // 0 thin, 1 medium, 2 thick
     /// New texts sit on a box of their colour.
     var textFilled = true { didSet { restyle { if case .text = $0.kind { $0.filled = textFilled } } } }
     var background = BackgroundStyle()
@@ -167,7 +167,7 @@ final class EditorModel {
             // A second click on a text opens it for typing.
             if let id = selection, hypot(end.x - start.x, end.y - start.y) < 3,
                let a = annotations.first(where: { $0.id == id }), case .text = a.kind {
-                if let last = lastClick, last.id == id, Date.now.timeIntervalSince(last.time) < 0.5 { editingText = id }
+                if let last = lastClick, last.id == id, Date.now.timeIntervalSince(last.time) < NSEvent.doubleClickInterval { editingText = id }
                 lastClick = (id, .now)
             }
         case .counter:

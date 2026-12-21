@@ -14,7 +14,7 @@ struct VideoInspector: View {
         } else if let i = model.openZoom, model.zooms.indices.contains(i) {
             VStack(spacing: 0) {
                 header("Zoom \(i + 1)", symbol: "plus.magnifyingglass") { model.openZoom = nil }
-                ZoomDetails(model: model, index: i) { model.openZoom = nil }
+                ZoomDetails(model: model, index: i)
             }
         } else {
             VideoEffectsView(effects: $model.effects, canZoom: model.canZoom, hasWebcam: model.hasWebcam, hasPointer: model.hasPointer) { model.pictureChanged() }

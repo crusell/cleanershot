@@ -60,14 +60,14 @@ final class VideoEditorModel {
     /// A zoom has the keyboard, so ⌫ removes that and not a part of the video.
     var zoomFocused = false
     /// The zoom whose details are open.
-    var openZoom: Int?
+    var openZoom: Int? { didSet { if openZoom != nil { openAnnotation = nil } } }
     var hasOwnZooms: Bool { ownZooms != nil }
     /// Callouts, arrows and the like, in the original's time; drawn in this order.
     private(set) var annotations: [VideoAnnotation] = []
     /// The annotation with handles on the preview.
     var selectedAnnotation: UUID?
-    /// The annotation whose details are open.
-    var openAnnotation: UUID?
+    /// The annotation whose details are open. The inspector shows one thing, so opening one closes the zoom, and the other way round.
+    var openAnnotation: UUID? { didSet { if openAnnotation != nil { openZoom = nil } } }
     /// An annotation on the lane or the preview has the keyboard, so ⌫ removes that and not a part of the video.
     var laneAnnotationFocused = false
     var canvasAnnotationFocused = false
@@ -207,6 +207,7 @@ final class VideoEditorModel {
 
     func removeZoom(_ i: Int) {
         guard zooms.indices.contains(i) else { return }
+        openZoom = nil
         var new = zooms
         new.remove(at: i)
         setZooms(new)
@@ -573,7 +574,7 @@ private struct VideoEditorView: View {
                     }
                 Divider()
                 VStack(spacing: 10) {
-                    transport
+                    Transport(model: model)
                     TimelinePanel(model: model)
                 }
                 .padding(.horizontal, 14)
@@ -586,9 +587,8 @@ private struct VideoEditorView: View {
         }
         .toolbar { toolbar }
         .frame(minWidth: 760, minHeight: 520)
-        // The inspector shows one thing: the zoom or the annotation that was opened last.
-        .onChange(of: model.openZoom) { if model.openZoom != nil { model.openAnnotation = nil; showInspector = true } }
-        .onChange(of: model.openAnnotation) { if model.openAnnotation != nil { model.openZoom = nil; showInspector = true } }
+        .onChange(of: model.openZoom) { if model.openZoom != nil { showInspector = true } }
+        .onChange(of: model.openAnnotation) { if model.openAnnotation != nil { showInspector = true } }
         // With the inspector showing, it follows what's selected on the preview and the lane.
         .onChange(of: model.selectedAnnotation) { if showInspector || model.selectedAnnotation == nil { model.openAnnotation = model.selectedAnnotation } }
         .task { await model.load() }
@@ -636,8 +636,14 @@ private struct VideoEditorView: View {
         }
     }
 
-    /// The selected part's tools, play and time, and what's going on.
-    private var transport: some View {
+    private var isCut: Bool { model.clips.all[model.selected].isCut }
+}
+
+/// The selected part's tools, play and time, and what's going on. A view of its own, so the playhead's ticks redraw only this.
+private struct Transport: View {
+    @Bindable var model: VideoEditorModel
+
+    var body: some View {
         HStack(spacing: 12) {
             HStack(spacing: 8) {
                 Button("Split", systemImage: "square.split.2x1") { model.split() }
