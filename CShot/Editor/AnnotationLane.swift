@@ -141,6 +141,8 @@ struct AnnotationDetails: View {
                         .lineLimit(1...5)
                         .focused($editing)
                         .onAppear { editing = true }
+                        .onChange(of: editing) { model.typingText = editing }
+                        .onDisappear { model.typingText = false }
                 }
                 if n.kind == .step {
                     Stepper("Number: \(n.number)", value: binding(n, \.number), in: 1...99)

@@ -6,6 +6,10 @@ struct VideoInspector: View {
     @Bindable var model: VideoEditorModel
 
     var body: some View {
+        content.disabled(model.recording == nil || model.isExporting)
+    }
+
+    @ViewBuilder private var content: some View {
         if let id = model.openAnnotation, let n = model.annotation(id) {
             VStack(spacing: 0) {
                 header(n.kind.title, symbol: n.kind.symbol) { model.openAnnotation = nil }
@@ -18,7 +22,6 @@ struct VideoInspector: View {
             }
         } else {
             VideoEffectsView(effects: $model.effects, canZoom: model.canZoom, hasWebcam: model.hasWebcam, hasPointer: model.hasPointer) { model.pictureChanged() }
-                .disabled(model.recording == nil || model.isExporting)
         }
     }
 

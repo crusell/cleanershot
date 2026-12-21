@@ -12,7 +12,8 @@ struct EditorView: View {
         GeometryReader { geo in canvasArea(in: geo.size) }
             .safeAreaInset(edge: .bottom, spacing: 0) { styleBar.padding(.bottom, 14) }
             .background(.background.secondary)
-            .frame(minWidth: 720, minHeight: 420)
+            // Wide enough for every toolbar item: ones in the overflow menu are easy to miss.
+            .frame(minWidth: 900, minHeight: 420)
             .toolbar { toolbar }
             .onDeleteCommand { model.deleteSelection() }
             .onExitCommand { model.editingText != nil ? model.endTextEditing() : (model.cropRect = nil) }

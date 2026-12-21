@@ -72,6 +72,8 @@ final class VideoEditorModel {
     var laneAnnotationFocused = false
     var canvasAnnotationFocused = false
     var annotationFocused: Bool { laneAnnotationFocused || canvasAnnotationFocused }
+    /// A text field in the inspector has the keyboard, so Space and ⌫ go to it and not to Play and Delete.
+    var typingText = false
     /// What draws the preview, for placing the annotations' handles; and whether its video has a webcam.
     private(set) var renderer: FrameRenderer?
     private(set) var rendererHasWebcam = false
@@ -189,8 +191,8 @@ final class VideoEditorModel {
 
     var canSplitZoom: Bool { Zooms.splitting(at: position, in: zooms) != nil }
 
-    /// The zoom whose details are open, else the one at the playhead.
-    var currentZoom: Int? { openZoom ?? zooms.firstIndex { position >= $0.start && position < $0.end } }
+    /// The zoom at the playhead.
+    var currentZoom: Int? { zooms.firstIndex { position >= $0.start && position < $0.end } }
 
     /// Splits the zoom at the playhead; returns the second part's number.
     func splitZoom() -> Int? {
@@ -424,7 +426,9 @@ final class VideoEditorModel {
             renderer = (item.videoComposition?.instructions.first as? EffectsInstruction)?.renderer
             rendererHasWebcam = video.webcam != nil
             canvas = effects.canvas(for: video)
-            zooms = ownZooms ?? clips.original(shown)
+            let placed = ownZooms ?? clips.original(shown)
+            if ownZooms == nil, placed != zooms { openZoom = nil }   // re-planned: the open one's number may be another zoom now
+            zooms = placed
             player.replaceCurrentItem(with: item)
             await player.seek(to: CMTime(seconds: clips.nearestEdited(position), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         } catch { if !Task.isCancelled { status = error.localizedDescription } }
@@ -589,8 +593,9 @@ private struct VideoEditorView: View {
         .frame(minWidth: 760, minHeight: 520)
         .onChange(of: model.openZoom) { if model.openZoom != nil { showInspector = true } }
         .onChange(of: model.openAnnotation) { if model.openAnnotation != nil { showInspector = true } }
-        // With the inspector showing, it follows what's selected on the preview and the lane.
-        .onChange(of: model.selectedAnnotation) { if showInspector || model.selectedAnnotation == nil { model.openAnnotation = model.selectedAnnotation } }
+        // An inspector that shows an annotation follows the selection. Opening one from Zoom & Look takes a double-click,
+        // so a click on the preview keeps the keyboard there for ⌫ and the arrow keys.
+        .onChange(of: model.selectedAnnotation) { if model.openAnnotation != nil || model.selectedAnnotation == nil { model.openAnnotation = model.selectedAnnotation } }
         .task { await model.load() }
         .onDisappear { model.close() }
     }
@@ -651,7 +656,7 @@ private struct Transport: View {
                     .disabled(!model.canSplit)
                     .help("Split at the playhead (⌘B)")
                 Button(isCut ? "Restore" : "Delete", systemImage: isCut ? "arrow.uturn.backward" : "trash") { model.toggleCut() }
-                    .keyboardShortcut(model.zoomFocused || model.annotationFocused ? nil : KeyboardShortcut(.delete, modifiers: []))
+                    .keyboardShortcut(model.zoomFocused || model.annotationFocused || model.typingText ? nil : KeyboardShortcut(.delete, modifiers: []))
                     .disabled(!model.clips.canCut(model.selected))
                     .help(isCut ? "Bring the selected part back" : "Leave the selected part out of the video (⌫). Split first to mark it.")
                     .accessibilityLabel(isCut ? "Restore Part" : "Delete Part")
@@ -680,7 +685,7 @@ private struct Transport: View {
                     .labelStyle(.iconOnly)
                     .buttonBorderShape(.circle)
                     .controlSize(.large)
-                    .keyboardShortcut(.space, modifiers: [])
+                    .keyboardShortcut(model.typingText ? nil : KeyboardShortcut(.space, modifiers: []))
                     .help("Play or pause (Space)")
                 (Text(time(model.clips.nearestEdited(model.position))).foregroundStyle(.primary)
                  + Text(" / \(time(model.clips.editedDuration))").foregroundStyle(.secondary))

@@ -48,10 +48,10 @@ final class EditorModel {
 
     var tool: Tool = .arrow { didSet { if tool != .crop { cropRect = nil }; selection = nil } }
     /// Picking a colour or width also restyles the selected annotation.
-    var color: Color = .red { didSet { if color != oldValue { restyle { $0.color = color } } } }
-    var strokeSize = 1 { didSet { if strokeSize != oldValue { restyle { $0.width = lineWidth } } } }   // 0 thin, 1 medium, 2 thick
+    var color: Color = .red { didSet { restyle(\.color, color) } }
+    var strokeSize = 1 { didSet { restyle(\.width, lineWidth) } }   // 0 thin, 1 medium, 2 thick
     /// New texts sit on a box of their colour.
-    var textFilled = true { didSet { restyle { if case .text = $0.kind { $0.filled = textFilled } } } }
+    var textFilled = true { didSet { restyle(\.filled, textFilled) } }
     var background = BackgroundStyle()
 
     /// The style bar shows text choices.
@@ -62,7 +62,10 @@ final class EditorModel {
     }
 
     var draft: Annotation?
-    var selection: Annotation.ID?
+    /// A selected text shows its own background choice in the style bar.
+    var selection: Annotation.ID? {
+        didSet { if let a = annotations.first(where: { $0.id == selection }), case .text = a.kind { textFilled = a.filled } }
+    }
     var editingText: Annotation.ID?
     var cropRect: CGRect?
 
@@ -115,6 +118,7 @@ final class EditorModel {
     // MARK: Editing
 
     private var dragOrigin: CGPoint?
+    @ObservationIgnored private var dragMoved = false
     @ObservationIgnored private var lastClick: (id: Annotation.ID, time: Date)?
 
     func dragChanged(start: CGPoint, current: CGPoint) {
@@ -122,10 +126,11 @@ final class EditorModel {
         case .select:
             if dragOrigin == nil {
                 selection = annotations.last { $0.bounds.contains(start) }?.id
-                if selection != nil { checkpoint() }
                 dragOrigin = start
+                dragMoved = false
             }
-            guard let id = selection, let i = annotations.firstIndex(where: { $0.id == id }), let o = dragOrigin else { return }
+            guard let id = selection, let i = annotations.firstIndex(where: { $0.id == id }), let o = dragOrigin, current != o else { return }
+            if !dragMoved { checkpoint(); dragMoved = true }   // a click alone is nothing to undo
             annotations[i] = annotations[i].offset(by: CGSize(width: current.x - o.x, height: current.y - o.y))
             dragOrigin = current
         case .crop:
@@ -162,6 +167,7 @@ final class EditorModel {
             var a = Annotation(kind: .text("", end), color: color, width: lineWidth, filled: textFilled)
             a = a.offset(by: CGSize(width: -a.textPadding.width, height: -a.bounds.height / 2))
             annotations.append(a)
+            selection = nil
             editingText = a.id
         case .select:
             // A second click on a text opens it for typing.
@@ -189,6 +195,7 @@ final class EditorModel {
     }
 
     func endTextEditing() {
+        guard editingText != nil else { return }
         if let id = editingText, let a = annotations.first(where: { $0.id == id }), case .text(let s, _) = a.kind,
            s.trimmingCharacters(in: .whitespaces).isEmpty {
             annotations.removeAll { $0.id == id }
@@ -198,10 +205,11 @@ final class EditorModel {
         editingText = nil
     }
 
-    private func restyle(_ change: (inout Annotation) -> Void) {
-        guard let i = annotations.firstIndex(where: { $0.id == selection }) else { return }
+    /// Changes the text being typed, else the selected annotation; no undo step when it already is that way.
+    private func restyle<T: Equatable>(_ key: WritableKeyPath<Annotation, T>, _ value: T) {
+        guard let i = annotations.firstIndex(where: { $0.id == editingText ?? selection }), annotations[i][keyPath: key] != value else { return }
         checkpoint()
-        change(&annotations[i])
+        annotations[i][keyPath: key] = value
     }
 
     func deleteSelection() {
