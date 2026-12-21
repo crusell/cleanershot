@@ -3,86 +3,59 @@ import SwiftUI
 struct EditorView: View {
     @Bindable var model: EditorModel
     var onSaved: () -> Void
-    @State private var dragStart: CGPoint?
+    /// The press that ended typing does nothing else.
+    @State private var swallow = false
     @State private var showBackground = false
-    @State private var showColors = false
     @FocusState private var textFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            toolbar
-            Divider()
-            GeometryReader { geo in canvasArea(in: geo.size) }
-                .background(.background.secondary)
-        }
-        .frame(minWidth: 720, minHeight: 420)
-        .onDeleteCommand { model.deleteSelection() }
-        .onExitCommand { model.editingText != nil ? model.endTextEditing() : (model.cropRect = nil) }
+        GeometryReader { geo in canvasArea(in: geo.size) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { styleBar.padding(.bottom, 14) }
+            .background(.background.secondary)
+            .frame(minWidth: 720, minHeight: 420)
+            .toolbar { toolbar }
+            .onDeleteCommand { model.deleteSelection() }
+            .onExitCommand { model.editingText != nil ? model.endTextEditing() : (model.cropRect = nil) }
     }
 
     // MARK: Toolbar
 
-    private var toolbar: some View {
-        // Both groups keep their full width, so the window can't shrink past the toolbar.
-        HStack(spacing: 10) {
-            HStack(spacing: 10) {
-            GlassEffectContainer(spacing: 4) {
-                HStack(spacing: 4) {
-                    ForEach(Tool.allCases) { tool in
-                        Button { model.tool = tool } label: {
-                            Label(tool.title, systemImage: tool.symbol).labelStyle(.iconOnly).frame(width: 18, height: 18)
-                        }
-                        .buttonStyle(.glass)
-                        .tint(model.tool == tool ? .accentColor : nil)
-                        .help(tool.title)
+    /// The tools in groups, as in Preview's markup toolbar: pointer, shapes, labels, cover-ups, crop.
+    private static let groups: [[Tool]] = [[.select], [.arrow, .line, .rectangle, .ellipse, .pen], [.text, .counter], [.highlight, .pixelate], [.crop]]
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigation) {
+            Button("Undo", systemImage: "arrow.uturn.backward") { model.undo() }
+                .keyboardShortcut("z").disabled(!model.canUndo).help("Undo (⌘Z)")
+            Button("Redo", systemImage: "arrow.uturn.forward") { model.redo() }
+                .keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!model.canRedo).help("Redo (⇧⌘Z)")
+        }
+        ToolbarSpacer(.flexible)
+        ForEach(Self.groups.indices, id: \.self) { i in
+            ToolbarItemGroup {
+                ForEach(Self.groups[i]) { tool in
+                    Toggle(isOn: Binding(get: { model.tool == tool }, set: { _ in model.tool = tool })) {
+                        Label(tool.title, systemImage: tool.symbol)
                     }
+                    // A letter picks a tool, except while typing a text.
+                    .keyboardShortcut(model.editingText == nil ? KeyboardShortcut(tool.key, modifiers: []) : nil)
+                    .help("\(tool.title) (\(tool.key.character.uppercased()))")
                 }
             }
-            Divider().frame(height: 22)
-            Button { showColors.toggle() } label: {
-                Label {
-                    Text("Color")
-                } icon: {
-                    Circle().fill(model.color).frame(width: 14, height: 14)
-                        .overlay(Circle().stroke(.primary.opacity(0.25), lineWidth: 1))
-                }
-                .labelStyle(.iconOnly).frame(width: 18, height: 18)
-            }
-            .buttonStyle(.glass)
-            .help("Color")
-            .popover(isPresented: $showColors, arrowEdge: .bottom) { colorGrid }
-            Menu {
-                Picker("Line Width", selection: $model.strokeSize) {
-                    Text("Thin").tag(0)
-                    Text("Medium").tag(1)
-                    Text("Thick").tag(2)
-                }
-                .pickerStyle(.inline)
-            } label: {
-                Image(systemName: "line.diagonal").fontWeight([.regular, .bold, .black][model.strokeSize])
-            }
-            .menuIndicator(.visible)
-            .fixedSize()
-            .buttonStyle(.glass)
-            .help("Line Width")
-            }
-            .fixedSize()
-            Spacer()
-            HStack(spacing: 10) {
-            if model.cropRect != nil {
-                Button("Apply Crop") { model.applyCrop() }.keyboardShortcut(.return, modifiers: [])
-                    .buttonStyle(.glassProminent)
-            }
-            Button { showBackground.toggle() } label: { Label("Background", systemImage: "rectangle.inset.filled").labelStyle(.iconOnly) }
-                .help("Background")
-                .buttonStyle(.glass)
-                .tint(model.background.enabled ? .accentColor : nil)
-                .popover(isPresented: $showBackground) { BackgroundControls(style: $model.background).padding() }
-            Button { model.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward").labelStyle(.iconOnly) }
-                .keyboardShortcut("z").disabled(!model.canUndo).buttonStyle(.glass)
-            Button { model.redo() } label: { Label("Redo", systemImage: "arrow.uturn.forward").labelStyle(.iconOnly) }
-                .keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!model.canRedo).buttonStyle(.glass)
-            Button("Copy") { Task { await model.copy() } }.keyboardShortcut("c").buttonStyle(.glass)
+            if i < Self.groups.count - 1 { ToolbarSpacer(.fixed) }
+        }
+        ToolbarSpacer(.flexible)
+        ToolbarItem {
+            Button("Background", systemImage: "rectangle.inset.filled") { showBackground.toggle() }
+                .help("Put the screenshot on a background")
+                .popover(isPresented: $showBackground, arrowEdge: .bottom) { BackgroundControls(style: $model.background) }
+        }
+        ToolbarSpacer(.fixed)
+        ToolbarItem {
+            Button("Copy", systemImage: "doc.on.doc") { Task { await model.copy() } }
+                .keyboardShortcut("c").help("Copy the picture (⌘C)")
+        }
+        ToolbarItem(placement: .confirmationAction) {
             Button("Save") {
                 Task {
                     do {
@@ -93,31 +66,70 @@ struct EditorView: View {
                     }
                 }
             }
-            .keyboardShortcut("s").buttonStyle(.glassProminent)
-            }
-            .fixedSize()
+            .keyboardShortcut("s").help("Save over the screenshot and close (⌘S)")
         }
-        .controlSize(.regular)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
     }
 
-    private var colorGrid: some View {
-        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
-            ForEach(0..<2) { row in
-                GridRow {
-                    ForEach(EditorModel.palette[row * 4 ..< row * 4 + 4], id: \.self) { c in
-                        Button { model.color = c; showColors = false } label: {
-                            Circle().fill(c).frame(width: 22, height: 22)
-                                .overlay(Circle().stroke(.primary.opacity(model.color == c ? 0.9 : 0.15), lineWidth: model.color == c ? 2 : 1))
+    // MARK: Style bar
+
+    /// Floats over the bottom of the canvas: colour and line width, or the crop's buttons.
+    private var styleBar: some View {
+        HStack(spacing: 10) {
+            if model.tool == .crop {
+                if model.cropRect == nil {
+                    Text("Drag over the part to keep").foregroundStyle(.secondary).padding(.horizontal, 4)
+                } else {
+                    Button("Cancel") { model.cropRect = nil }.buttonStyle(.glass)
+                    Button("Crop") { model.applyCrop() }.keyboardShortcut(.return, modifiers: []).buttonStyle(.glassProminent)
+                }
+            } else {
+                HStack(spacing: 7) {
+                    ForEach(EditorModel.palette, id: \.self) { c in
+                        Button { model.color = c } label: {
+                            Circle().fill(c).frame(width: 18, height: 18)
+                                .overlay { Circle().strokeBorder(.primary.opacity(0.2), lineWidth: 0.5) }
+                                .overlay { if model.color == c { Circle().strokeBorder(Color.accentColor, lineWidth: 2).padding(-3.5) } }
+                                .padding(3.5)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(c.description)
+                        .accessibilityLabel(c.description.capitalized)
+                        .accessibilityAddTraits(model.color == c ? .isSelected : [])
                     }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Colour")
+                Divider().frame(height: 18)
+                HStack(spacing: 2) {
+                    ForEach(0..<3) { i in
+                        Button { model.strokeSize = i } label: {
+                            Group {
+                                if model.stylesText { Text("A").font(.system(size: [10, 13, 17][i], weight: .semibold)) }
+                                else { Capsule().fill(.primary).frame(width: 16, height: [1.5, 3, 5.5][i]) }
+                            }
+                            .frame(width: 28, height: 24)
+                                .background(.primary.opacity(model.strokeSize == i ? 0.14 : 0), in: .rect(cornerRadius: 7))
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .help((model.stylesText ? ["Small", "Medium", "Large"] : ["Thin", "Medium", "Thick"])[i])
+                        .accessibilityLabel((model.stylesText ? ["Small", "Medium", "Large"] : ["Thin", "Medium", "Thick"])[i])
+                        .accessibilityAddTraits(model.strokeSize == i ? .isSelected : [])
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(model.stylesText ? "Text Size" : "Line Width")
+                if model.stylesText {
+                    Divider().frame(height: 18)
+                    Toggle("Text Background", systemImage: "character.textbox", isOn: $model.textFilled)
+                        .toggleStyle(.button).buttonStyle(.borderless).labelStyle(.iconOnly)
+                        .help("Put the text on a box of its colour")
                 }
             }
         }
-        .padding(12)
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .glassEffect(.regular, in: .capsule)
+        .animation(.snappy(duration: 0.2), value: model.tool == .crop)
     }
 
     // MARK: Canvas
@@ -146,11 +158,12 @@ struct EditorView: View {
         ZStack(alignment: .topLeading) {
             Canvas { ctx, _ in
                 ctx.scaleBy(x: vs, y: vs)
-                AnnotationRenderer.draw(ctx, base: model.base, pixelated: model.pixelated, annotations: model.annotations)
+                // The text being typed is the field below.
+                AnnotationRenderer.draw(ctx, base: model.base, pixelated: model.pixelated, annotations: model.annotations.filter { $0.id != model.editingText })
                 if let d = model.draft {
                     AnnotationRenderer.draw(d, in: ctx, size: model.imageSize, pixelated: model.pixelated)
                 }
-                if let id = model.selection, let a = model.annotations.first(where: { $0.id == id }) {
+                if let id = model.selection, id != model.editingText, let a = model.annotations.first(where: { $0.id == id }) {
                     ctx.stroke(Path(a.bounds), with: .color(.accentColor),
                                style: StrokeStyle(lineWidth: 1.5 / vs, dash: [5 / vs, 4 / vs]))
                 }
@@ -163,20 +176,30 @@ struct EditorView: View {
             }
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { v in
-                    if model.editingText != nil { model.endTextEditing() }
-                    model.dragChanged(start: px(v.startLocation, vs), current: px(v.location, vs))
+                    if model.editingText != nil { model.endTextEditing(); swallow = true }
+                    if !swallow { model.dragChanged(start: px(v.startLocation, vs), current: px(v.location, vs)) }
                 }
                 .onEnded { v in
+                    if swallow { swallow = false; return }
                     model.dragEnded(start: px(v.startLocation, vs), end: px(v.location, vs))
                     textFocused = model.editingText != nil
                 })
             if let id = model.editingText, let a = model.annotations.first(where: { $0.id == id }), case .text(let s, let p) = a.kind {
-                TextField("Text", text: Binding(get: { s }, set: { model.setText(id, $0) }))
+                // Looks like the finished text, so nothing jumps when typing ends. ⌥Return starts a new line.
+                TextField("Text", text: Binding(get: { s }, set: { model.setText(id, $0) }),
+                          prompt: Text("Text").foregroundStyle(a.textColor.opacity(0.5)), axis: .vertical)
                     .textFieldStyle(.plain)
-                    .font(.system(size: a.textSize * vs, weight: .bold))
-                    .foregroundStyle(a.color)
-                    .frame(width: max(a.bounds.width * vs + 40, 120), alignment: .leading)
-                    .background(.background.opacity(0.6), in: .rect(cornerRadius: 4))
+                    .font(Font(a.textFont.withSize(a.textSize * vs)))
+                    .foregroundStyle(a.textColor)
+                    .tint(a.textColor)
+                    .fixedSize()
+                    .padding(.horizontal, a.textPadding.width * vs)
+                    .padding(.vertical, a.textPadding.height * vs)
+                    .background(a.filled ? a.color : .clear, in: .rect(cornerRadius: a.textSize * 0.32 * vs, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: a.textSize * 0.32 * vs, style: .continuous)
+                            .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: a.filled ? [] : [5, 4])).padding(-3)
+                    }
                     .offset(x: p.x * vs, y: p.y * vs)
                     .focused($textFocused)
                     .onSubmit { model.endTextEditing() }
@@ -207,6 +230,8 @@ private struct BackgroundControls: View {
             Slider(value: $style.cornerRadius, in: 0...32) { Text("Corners") }
             Toggle("Shadow", isOn: $style.shadow)
         }
-        .frame(width: 260)
+        .formStyle(.grouped)
+        .frame(width: 300)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

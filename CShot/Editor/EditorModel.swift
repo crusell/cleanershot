@@ -47,9 +47,19 @@ final class EditorModel {
     private var nextCounter = 1
 
     var tool: Tool = .arrow { didSet { if tool != .crop { cropRect = nil }; selection = nil } }
-    var color: Color = .red
-    var strokeSize = 1   // 0 thin, 1 medium, 2 thick
+    /// Picking a colour or width also restyles the selected annotation.
+    var color: Color = .red { didSet { restyle { $0.color = color } } }
+    var strokeSize = 1 { didSet { restyle { $0.width = lineWidth } } }   // 0 thin, 1 medium, 2 thick
+    /// New texts sit on a box of their colour.
+    var textFilled = true { didSet { restyle { if case .text = $0.kind { $0.filled = textFilled } } } }
     var background = BackgroundStyle()
+
+    /// The style bar shows text choices.
+    var stylesText: Bool {
+        if tool == .text { return true }
+        if let a = annotations.first(where: { $0.id == selection }), case .text = a.kind { return true }
+        return false
+    }
 
     var draft: Annotation?
     var selection: Annotation.ID?
@@ -105,6 +115,7 @@ final class EditorModel {
     // MARK: Editing
 
     private var dragOrigin: CGPoint?
+    @ObservationIgnored private var lastClick: (id: Annotation.ID, time: Date)?
 
     func dragChanged(start: CGPoint, current: CGPoint) {
         switch tool {
@@ -147,9 +158,18 @@ final class EditorModel {
                 return
             }
             checkpoint()
-            let a = Annotation(kind: .text("", end), color: color, width: lineWidth)
+            // The click is where the first line's middle goes.
+            var a = Annotation(kind: .text("", end), color: color, width: lineWidth, filled: textFilled)
+            a = a.offset(by: CGSize(width: -a.textPadding.width, height: -a.bounds.height / 2))
             annotations.append(a)
             editingText = a.id
+        case .select:
+            // A second click on a text opens it for typing.
+            if let id = selection, hypot(end.x - start.x, end.y - start.y) < 3,
+               let a = annotations.first(where: { $0.id == id }), case .text = a.kind {
+                if let last = lastClick, last.id == id, Date.now.timeIntervalSince(last.time) < 0.5 { editingText = id }
+                lastClick = (id, .now)
+            }
         case .counter:
             checkpoint()
             annotations.append(Annotation(kind: .counter(nextCounter, end), color: color, width: lineWidth))
@@ -172,8 +192,16 @@ final class EditorModel {
         if let id = editingText, let a = annotations.first(where: { $0.id == id }), case .text(let s, _) = a.kind,
            s.trimmingCharacters(in: .whitespaces).isEmpty {
             annotations.removeAll { $0.id == id }
+        } else {
+            selection = editingText   // so a colour or size picked next changes it
         }
         editingText = nil
+    }
+
+    private func restyle(_ change: (inout Annotation) -> Void) {
+        guard let i = annotations.firstIndex(where: { $0.id == selection }) else { return }
+        checkpoint()
+        change(&annotations[i])
     }
 
     func deleteSelection() {

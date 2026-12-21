@@ -9,7 +9,7 @@ struct AnnotationLane: View {
     @FocusState private var focused: UUID?
 
     /// Rows get thinner past four, so the lane never takes more than that from the preview.
-    private static func row(_ count: Int) -> CGFloat { count <= 4 ? 22 : max(14, 88 / CGFloat(count)) }
+    private static func row(_ count: Int) -> CGFloat { count <= 4 ? 24 : max(14, 88 / CGFloat(count)) }
 
     var body: some View {
         let rows = VideoAnnotations.rows(model.annotations), count = (rows.max() ?? 0) + 1, row = Self.row(count)
@@ -18,7 +18,7 @@ struct AnnotationLane: View {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 6).fill(.quaternary)
                 if model.annotations.isEmpty {
-                    Text("No annotations").font(.caption2).foregroundStyle(.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Text("No annotations. Add one at the playhead with +").font(.caption2).foregroundStyle(.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 ForEach(Array(model.annotations.enumerated()), id: \.element.id) { i, n in
                     block(n, width: max(8, (n.end - n.start) * scale), scale: scale)
@@ -79,9 +79,9 @@ struct AnnotationLane: View {
                         model.openAnnotation = model.openAnnotation == id ? nil : id
                     }
                 })
-            .popover(isPresented: Binding(get: { model.openAnnotation == id }, set: { if !$0, model.openAnnotation == id { model.openAnnotation = nil } }),
-                     arrowEdge: .top) {
-                AnnotationDetails(model: model, id: id)
+            .contextMenu {
+                Button("Edit Annotation", systemImage: "slider.horizontal.3") { model.select(id); model.openAnnotation = id }
+                Button("Remove Annotation", systemImage: "minus.circle", role: .destructive) { model.removeAnnotation(id) }
             }
             .focusable()
             .focused($focused, equals: id)
@@ -103,28 +103,27 @@ struct AnnotationLane: View {
     }
 }
 
-/// Under the annotation lane.
-struct AnnotationButtons: View {
+/// In the annotation lane's header.
+struct AnnotationLaneButtons: View {
     let model: VideoEditorModel
 
     var body: some View {
-        Menu("Add Annotation", systemImage: "plus.bubble") {
+        Menu("Add Annotation", systemImage: "plus") {
             ForEach(VideoAnnotation.Kind.allCases, id: \.self) { kind in
                 Button(kind.title, systemImage: kind.symbol) { model.addAnnotation(kind) }
                     .disabled(!model.canAddAnnotation(kind))
             }
         }
-        .fixedSize()
         .help("Add a text box, arrow, box, step number, spotlight or blur at the playhead")
-        Button("Edit Annotation", systemImage: "slider.horizontal.3") { model.openAnnotation = model.currentAnnotation }
-            .disabled(model.currentAnnotation == nil)
-            .help("Change the text, colour and size of the annotation at the playhead")
-        Button("Split Annotation", systemImage: "scissors") { model.splitAnnotation() }
-            .disabled(!model.canSplitAnnotation)
-            .help("Split the annotation at the playhead in two, to change it from there")
-        Button("Remove Annotation", systemImage: "minus.circle") { model.removeAnnotation(model.currentAnnotation) }
-            .disabled(model.currentAnnotation == nil)
-            .help("Remove the annotation at the playhead")
+        Menu("More Annotation Actions", systemImage: "ellipsis") {
+            Button("Edit Annotation at Playhead", systemImage: "slider.horizontal.3") { model.openAnnotation = model.currentAnnotation }
+                .disabled(model.currentAnnotation == nil)
+            Button("Split Annotation at Playhead", systemImage: "scissors") { model.splitAnnotation() }
+                .disabled(!model.canSplitAnnotation)
+            Button("Remove Annotation at Playhead", systemImage: "minus.circle") { model.removeAnnotation(model.currentAnnotation) }
+                .disabled(model.currentAnnotation == nil)
+        }
+        .help("Edit, split or remove the annotation at the playhead")
     }
 }
 
@@ -172,8 +171,6 @@ struct AnnotationDetails: View {
                 Button("Remove Annotation", role: .destructive) { model.removeAnnotation(id) }
             }
             .formStyle(.grouped)
-            .frame(width: 320)
-            .fixedSize(horizontal: false, vertical: true)
         }
     }
 

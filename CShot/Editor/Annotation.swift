@@ -35,6 +35,23 @@ enum Tool: String, CaseIterable, Identifiable {
         case .crop: "crop"
         }
     }
+
+    /// The key that picks the tool in the editor.
+    var key: KeyEquivalent {
+        switch self {
+        case .select: "v"
+        case .arrow: "a"
+        case .rectangle: "r"
+        case .ellipse: "o"
+        case .line: "l"
+        case .pen: "p"
+        case .text: "t"
+        case .highlight: "h"
+        case .pixelate: "x"
+        case .counter: "n"
+        case .crop: "c"
+        }
+    }
 }
 
 /// One annotation, in image pixel coordinates (top-left origin).
@@ -55,8 +72,15 @@ struct Annotation: Identifiable {
     var kind: Kind
     var color: Color
     var width: CGFloat
+    /// Text: on a box of its colour rather than plain.
+    var filled = true
 
     var textSize: CGFloat { width * 5 }
+    /// Space between a text's box and its letters.
+    var textPadding: CGSize { CGSize(width: textSize * 0.5, height: textSize * 0.22) }
+    var textFont: NSFont { .systemFont(ofSize: textSize, weight: .semibold) }
+    /// What reads on the box: dark on the light colours.
+    var textColor: Color { !filled ? color : color == .yellow || color == .white ? .black : .white }
     var counterDiameter: CGFloat { width * 7 }
 
     var bounds: CGRect {
@@ -70,8 +94,9 @@ struct Annotation: Identifiable {
             return CGRect(x: xs.min() ?? 0, y: ys.min() ?? 0, width: (xs.max() ?? 0) - (xs.min() ?? 0),
                           height: (ys.max() ?? 0) - (ys.min() ?? 0)).insetBy(dx: -width * 2, dy: -width * 2)
         case .text(let s, let p):
-            let w = max(CGFloat(s.count) * textSize * 0.6, textSize * 2)
-            return CGRect(x: p.x, y: p.y, width: w, height: textSize * 1.3)
+            // Measured, so the box, the selection and what's clicked all match what's drawn.
+            let size = NSAttributedString(string: s.isEmpty ? " " : s, attributes: [.font: textFont]).size()
+            return CGRect(x: p.x, y: p.y, width: ceil(size.width) + textPadding.width * 2, height: ceil(size.height) + textPadding.height * 2)
         case .counter(_, let p):
             return CGRect(x: p.x - counterDiameter / 2, y: p.y - counterDiameter / 2, width: counterDiameter, height: counterDiameter)
         }
@@ -157,8 +182,14 @@ enum AnnotationRenderer {
             p.addLines(pts)
             shadowed.stroke(p, with: .color(a.color), style: stroke)
         case .text(let s, let pt):
-            shadowed.draw(Text(s).font(.system(size: a.textSize, weight: .bold)).foregroundStyle(a.color),
-                          at: pt, anchor: .topLeading)
+            let text = Text(s).font(Font(a.textFont)).foregroundStyle(a.textColor)
+            let at = CGPoint(x: pt.x + a.textPadding.width, y: pt.y + a.textPadding.height)
+            if a.filled {
+                shadowed.fill(Path(roundedRect: a.bounds, cornerRadius: a.textSize * 0.32, style: .continuous), with: .color(a.color))
+                ctx.draw(text, at: at, anchor: .topLeading)
+            } else {
+                shadowed.draw(text, at: at, anchor: .topLeading)
+            }
         case .counter(let n, let pt):
             let d = a.counterDiameter
             let r = CGRect(x: pt.x - d / 2, y: pt.y - d / 2, width: d, height: d)
