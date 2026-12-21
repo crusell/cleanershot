@@ -28,13 +28,13 @@ CShot/
 ├── Editor/
 │   ├── Annotation.swift        Tools, annotation model, renderer
 │   ├── EditorModel.swift       Editing state, undo/redo, crop, background, export
-│   ├── EditorView.swift        Toolbar + canvas
+│   ├── EditorView.swift        Window toolbar (tools), canvas, floating style bar
 │   ├── EditorWindow.swift      One window per file
 │   ├── ZoomPlan.swift          Activity -> zooms -> smooth camera moves (unit-tested)
 │   ├── ZoomLane.swift          Zooms on the timeline
 │   ├── VideoAnnotation.swift   Callouts, arrows, boxes, steps, spotlight, blur: model, time editing, saving (unit-tested)
 │   ├── AnnotationDrawing.swift Draws them onto each frame's screen picture
-│   ├── AnnotationLane.swift    Annotations on the timeline, their buttons and details popover
+│   ├── AnnotationLane.swift    Annotations on the timeline, their header buttons and details form
 │   ├── AnnotationHandles.swift Selecting, moving and resizing them on the preview
 │   ├── CursorPath.swift        The mouse's path, smoothed for drawing the pointer (unit-tested)
 │   ├── VideoCrop.swift         A recording's crop (unit-tested)
@@ -45,7 +45,8 @@ CShot/
 │   ├── VideoEffects.swift      Cuts, zoom, background and webcam as an AVVideoComposition (preview and export)
 │   ├── VideoCompositor.swift   Draws each frame
 │   ├── VideoEffectsView.swift  Zoom, background and webcam options (Settings and editor)
-│   └── VideoEditor.swift       Video editor: timeline, MOV/MP4/GIF export
+│   ├── VideoInspector.swift    The video editor's inspector: the open zoom or annotation, else zoom and look
+│   └── VideoEditor.swift       Video editor: window toolbar, transport, timeline panel (ruler, lanes, playhead), MOV/MP4/GIF export
 ├── Subtitles/
 │   ├── Subtitles.swift         Cues: from words, through cuts, to and from .srt (unit-tested)
 │   ├── SpeechAudio.swift       A recording's sound as a small file
@@ -84,6 +85,8 @@ hotkey / menu ─▶ AppModel ─▶ SelectionOverlay.pick() ─▶ Capture.area
 ## Editor
 
 Annotations are stored in **image pixel coordinates** and drawn by one renderer (`AnnotationRenderer`). The editor draws into a SwiftUI `Canvas` scaled to fit the window, and export renders the same drawing at 1:1 with `ImageRenderer`, so what you see is exactly what's saved. Pixelate draws a pre-pixelated copy of the image (Core Image `CIPixellate`) clipped to each region. Crop is destructive but undoable: undo snapshots include the base image.
+
+Both editors put their SwiftUI `.toolbar` in the window's own toolbar (an `NSHostingController` as the content view controller bridges it). Text is measured with the font it's drawn in (`Annotation.bounds`), and the field for typing it is styled like the result.
 
 ## Scrolling capture
 

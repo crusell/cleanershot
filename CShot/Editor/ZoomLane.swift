@@ -65,8 +65,9 @@ struct ZoomLane: View {
                     held = nil
                     if abs(drag.translation.width) <= 2 { model.openZoom = model.openZoom == i ? nil : i }   // a click
                 })
-            .popover(isPresented: Binding(get: { model.openZoom == i }, set: { if !$0, model.openZoom == i { model.openZoom = nil } }), arrowEdge: .top) {
-                ZoomDetails(model: model, index: i) { model.openZoom = nil }
+            .contextMenu {
+                Button("Edit Zoom", systemImage: "slider.horizontal.3") { model.openZoom = i }
+                Button("Remove Zoom", systemImage: "minus.magnifyingglass", role: .destructive) { model.removeZoom(i) }
             }
             .focusable()
             .focused($focused, equals: i)
@@ -74,45 +75,53 @@ struct ZoomLane: View {
                 let by = direction == .left ? -0.1 : direction == .right ? 0.1 : 0
                 if by != 0 { model.moveZoom(i, start: zoom.start + by, end: zoom.end + by) }
             }
-            .onDeleteCommand { model.openZoom = nil; model.removeZoom(i) }
+            .onDeleteCommand { model.removeZoom(i) }
             .help("Click to change this zoom, drag to move it, drag an end to make it longer or shorter")
             .accessibilityElement()
             .accessibilityLabel("Zoom \(i + 1)")
             .accessibilityValue("\(seconds(zoom.start)) to \(seconds(zoom.end)) seconds, \(amount) times")
             .accessibilityAdjustableAction(step)
             .accessibilityAction(named: "Change") { model.openZoom = i }
-            .accessibilityAction(named: "Remove") { model.openZoom = nil; model.removeZoom(i) }
+            .accessibilityAction(named: "Remove") { model.removeZoom(i) }
     }
 }
 
-/// Under the zoom lane.
-struct ZoomButtons: View {
+/// In the zoom lane's header.
+struct ZoomLaneButtons: View {
     let model: VideoEditorModel
 
     var body: some View {
-        Button("Add Zoom", systemImage: "plus.magnifyingglass") { model.openZoom = model.addZoom() }
+        Button("Add Zoom", systemImage: "plus") { model.openZoom = model.addZoom() }
             .disabled(!model.canAddZoom)
             .help("Zoom in at the playhead")
-        Button("Split Zoom", systemImage: "scissors") { model.openZoom = model.splitZoom() }
-            .keyboardShortcut("b", modifiers: [.command, .shift])
-            .disabled(!model.canSplitZoom)
-            .help("Split the zoom at the playhead, to change how far it zooms in from there (⇧⌘B)")
-        Button("Remove Zoom", systemImage: "minus.magnifyingglass") {
-            if let i = model.currentZoom { model.openZoom = nil; model.removeZoom(i) }
-        }
+        Menu("More Zoom Actions", systemImage: "ellipsis") {
+            Button("Split Zoom at Playhead", systemImage: "scissors") { split() }
+                .disabled(!model.canSplitZoom)
+            Button("Remove Zoom at Playhead", systemImage: "minus.magnifyingglass") {
+                if let i = model.currentZoom { model.removeZoom(i) }
+            }
             .disabled(model.currentZoom == nil)
-            .help("Remove the zoom at the playhead")
-        Button("Automatic Zooms", systemImage: "wand.and.sparkles") { model.openZoom = nil; model.automaticZooms() }
-            .disabled(!model.hasOwnZooms)
-            .help("Throw away your changes to the zooms and let CleanerShot place them again")
+            Divider()
+            Button("Automatic Zooms", systemImage: "wand.and.sparkles") { model.openZoom = nil; model.automaticZooms() }
+                .disabled(!model.hasOwnZooms)
+        }
+        .help("Split or remove the zoom at the playhead (split: ⇧⌘B), or let CleanerShot place the zooms again")
+        // A menu's items only take their keys while it's open, so the key has a button of its own.
+        .background {
+            Button("Split Zoom") { split() }
+                .keyboardShortcut("b", modifiers: [.command, .shift])
+                .disabled(!model.canSplitZoom)
+                .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
+
+    private func split() { model.openZoom = model.splitZoom() }
 }
 
 /// One zoom's amount and what it looks at.
-private struct ZoomDetails: View {
+struct ZoomDetails: View {
     let model: VideoEditorModel
     let index: Int
-    let close: () -> Void
 
     private var zoom: Zoom? { model.zooms.indices.contains(index) ? model.zooms[index] : nil }
 
@@ -130,11 +139,9 @@ private struct ZoomDetails: View {
                 if let focus = zoom.focus, let picture = model.thumbnail(at: (zoom.start + zoom.end) / 2) {
                     spot(focus, on: picture)
                 }
-                Button("Remove Zoom", role: .destructive) { close(); model.removeZoom(index) }
+                Button("Remove Zoom", role: .destructive) { model.removeZoom(index) }
             }
             .formStyle(.grouped)
-            .frame(width: 320)
-            .fixedSize(horizontal: false, vertical: true)
         }
     }
 

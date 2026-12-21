@@ -14,12 +14,13 @@ final class EditorWindows {
             guard let model = EditorModel(url: url) else { return nil }
             let screen = NSScreen.underMouse?.visibleFrame ?? .init(x: 0, y: 0, width: 1440, height: 900)
             let pt = CGSize(width: model.imageSize.width / model.scale, height: model.imageSize.height / model.scale)
-            let size = CGSize(width: min(max(pt.width + 60, 880), screen.width * 0.9),
+            let size = CGSize(width: min(max(pt.width + 60, 940), screen.width * 0.9),
                               height: min(max(pt.height + 110, 480), screen.height * 0.85))
-            let w = NSWindow(contentRect: CGRect(origin: .zero, size: size),
-                             styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
-                             backing: .buffered, defer: false)
-            w.contentView = NSHostingView(rootView: EditorView(model: model) { [weak self] in self?.onSaved?(url) })
+            // A hosting controller, so the view's toolbar becomes the window's.
+            let w = NSWindow(contentViewController: NSHostingController(rootView: EditorView(model: model) { [weak self] in self?.onSaved?(url) }))
+            w.styleMask = [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView]
+            w.toolbarStyle = .unified
+            w.setContentSize(size)
             return w
         }
     }

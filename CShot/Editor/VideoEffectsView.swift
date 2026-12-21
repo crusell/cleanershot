@@ -124,7 +124,7 @@ struct WebcamZoomPicker: View {
     }
 }
 
-/// The video editor's popover.
+/// The video editor's inspector when nothing is selected.
 struct VideoEffectsView: View {
     @Binding var effects: VideoEffects
     let canZoom: Bool
@@ -135,12 +135,12 @@ struct VideoEffectsView: View {
 
     var body: some View {
         Form {
-            Section {
+            Section("Zoom") {
                 if canZoom { ZoomOptions(effects: $effects) }
                 else { Text("Zoom needs clicks from Record with Zoom & Focus.").foregroundStyle(.secondary) }
             }
-            if hasPointer { Section { PointerOptions(style: $effects.cursor) } }
-            Section { VideoBackgroundOptions(effects: $effects, pictureChanged: pictureChanged) }
+            if hasPointer { Section("Pointer") { PointerOptions(style: $effects.cursor) } }
+            Section("Background") { VideoBackgroundOptions(effects: $effects, pictureChanged: pictureChanged) }
             if hasWebcam {
                 Section("Webcam") {
                     WebcamOptions(style: $effects.webcam)
@@ -149,6 +149,5 @@ struct VideoEffectsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 380, height: (hasWebcam ? 560 : canZoom ? 420 : 260) + (hasPointer ? 90 : 0))
     }
 }

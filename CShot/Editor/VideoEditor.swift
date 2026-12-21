@@ -12,9 +12,12 @@ final class VideoEditors {
     func open(_ url: URL) {
         windows.show(url) {
             let model = VideoEditorModel(url: url) { [weak self] in self?.onExported?($0) }
-            let w = NSWindow(contentViewController: NSHostingController(rootView: VideoEditorView(model: model)))
+            let host = NSHostingController(rootView: VideoEditorView(model: model))
+            host.sceneBridgingOptions = [.toolbars]   // the view's toolbar becomes the window's; the title stays the file's name
+            let w = NSWindow(contentViewController: host)
             w.styleMask = [.titled, .closable, .resizable, .miniaturizable]
-            w.setContentSize(CGSize(width: 960, height: 700))
+            w.toolbarStyle = .unified
+            w.setContentSize(CGSize(width: 1000, height: 720))
             return w
         }
     }
@@ -57,18 +60,20 @@ final class VideoEditorModel {
     /// A zoom has the keyboard, so ⌫ removes that and not a part of the video.
     var zoomFocused = false
     /// The zoom whose details are open.
-    var openZoom: Int?
+    var openZoom: Int? { didSet { if openZoom != nil { openAnnotation = nil } } }
     var hasOwnZooms: Bool { ownZooms != nil }
     /// Callouts, arrows and the like, in the original's time; drawn in this order.
     private(set) var annotations: [VideoAnnotation] = []
     /// The annotation with handles on the preview.
     var selectedAnnotation: UUID?
-    /// The annotation whose details are open.
-    var openAnnotation: UUID?
+    /// The annotation whose details are open. The inspector shows one thing, so opening one closes the zoom, and the other way round.
+    var openAnnotation: UUID? { didSet { if openAnnotation != nil { openZoom = nil } } }
     /// An annotation on the lane or the preview has the keyboard, so ⌫ removes that and not a part of the video.
     var laneAnnotationFocused = false
     var canvasAnnotationFocused = false
     var annotationFocused: Bool { laneAnnotationFocused || canvasAnnotationFocused }
+    /// A text field in the inspector has the keyboard, so Space and ⌫ go to it and not to Play and Delete.
+    var typingText = false
     /// What draws the preview, for placing the annotations' handles; and whether its video has a webcam.
     private(set) var renderer: FrameRenderer?
     private(set) var rendererHasWebcam = false
@@ -186,8 +191,8 @@ final class VideoEditorModel {
 
     var canSplitZoom: Bool { Zooms.splitting(at: position, in: zooms) != nil }
 
-    /// The zoom whose details are open, else the one at the playhead.
-    var currentZoom: Int? { openZoom ?? zooms.firstIndex { position >= $0.start && position < $0.end } }
+    /// The zoom at the playhead.
+    var currentZoom: Int? { zooms.firstIndex { position >= $0.start && position < $0.end } }
 
     /// Splits the zoom at the playhead; returns the second part's number.
     func splitZoom() -> Int? {
@@ -204,6 +209,7 @@ final class VideoEditorModel {
 
     func removeZoom(_ i: Int) {
         guard zooms.indices.contains(i) else { return }
+        openZoom = nil
         var new = zooms
         new.remove(at: i)
         setZooms(new)
@@ -420,7 +426,9 @@ final class VideoEditorModel {
             renderer = (item.videoComposition?.instructions.first as? EffectsInstruction)?.renderer
             rendererHasWebcam = video.webcam != nil
             canvas = effects.canvas(for: video)
-            zooms = ownZooms ?? clips.original(shown)
+            let placed = ownZooms ?? clips.original(shown)
+            if ownZooms == nil, placed != zooms { openZoom = nil }   // re-planned: the open one's number may be another zoom now
+            zooms = placed
             player.replaceCurrentItem(with: item)
             await player.seek(to: CMTime(seconds: clips.nearestEdited(position), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         } catch { if !Task.isCancelled { status = error.localizedDescription } }
@@ -551,7 +559,7 @@ final class VideoEditorModel {
 private struct VideoEditorView: View {
     @Bindable var model: VideoEditorModel
     @Bindable private var settings = Settings.shared
-    @State private var showLook = false
+    @State private var showInspector = false
     @State private var showSubtitles = false
 
     var body: some View {
@@ -568,87 +576,128 @@ private struct VideoEditorView: View {
                     .overlay {
                         if !model.isPlaying, !model.isExporting, !isCut, model.layout != .camera { AnnotationHandles(model: model) }
                     }
+                Divider()
                 VStack(spacing: 10) {
-                    editBar
-                    Timeline(model: model).frame(height: 56)
-                    if model.recording?.track != nil {
-                        ZoomLane(model: model).frame(height: 22)
-                        HStack(spacing: 8) { ZoomButtons(model: model); Spacer() }.buttonStyle(.glass).controlSize(.small)
-                    }
-                    AnnotationLane(model: model)
-                    HStack(spacing: 8) { AnnotationButtons(model: model); Spacer() }.buttonStyle(.glass).controlSize(.small)
-                    exportBar
+                    Transport(model: model)
+                    TimelinePanel(model: model)
                 }
-                .padding(12)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
                 .disabled(model.recording == nil || model.isExporting)
             }
         }
-        .frame(minWidth: 950, minHeight: 480)
+        .inspector(isPresented: $showInspector) {
+            VideoInspector(model: model).inspectorColumnWidth(min: 300, ideal: 340, max: 400)
+        }
+        .toolbar { toolbar }
+        .frame(minWidth: 760, minHeight: 520)
+        .onChange(of: model.openZoom) { if model.openZoom != nil { showInspector = true } }
+        .onChange(of: model.openAnnotation) { if model.openAnnotation != nil { showInspector = true } }
+        // An inspector that shows an annotation follows the selection. Opening one from Zoom & Look takes a double-click,
+        // so a click on the preview keeps the keyboard there for ⌫ and the arrow keys.
+        .onChange(of: model.selectedAnnotation) { if model.openAnnotation != nil || model.selectedAnnotation == nil { model.openAnnotation = model.selectedAnnotation } }
         .task { await model.load() }
         .onDisappear { model.close() }
     }
 
-    private var editBar: some View {
-        HStack(spacing: 8) {
-            Button(model.isPlaying ? "Pause" : "Play", systemImage: model.isPlaying ? "pause.fill" : "play.fill") { model.playPause() }
-                .labelStyle(.iconOnly)
-                .keyboardShortcut(.space, modifiers: [])
-                .help("Play or pause (Space)")
-            Text("\(time(model.clips.nearestEdited(model.position))) / \(time(model.clips.editedDuration))")
-                .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-            Spacer()
-            if model.hasWebcam {
-                Picker("Layout", selection: $model.layout) {
-                    ForEach(VideoLayout.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .fixedSize()
-                .disabled(isCut)
-                .help("What the selected part shows")
-            }
-            if model.webcamPlace != nil {
-                Button("Webcam to Its Corner", systemImage: "arrow.down.right.circle") { model.moveWebcam(to: nil) }
-                    .labelStyle(.iconOnly)
-                    .help("Put the webcam back in the corner chosen in Settings")
-            }
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        let busy = model.recording == nil || model.isExporting || model.cropPicture != nil
+        ToolbarItem {
             Button("Crop", systemImage: "crop") { model.startCropping() }
+                .disabled(busy)
                 .help(model.crop == nil ? "Show only a part of the screen" : "Change or remove the crop")
-            Button("Split", systemImage: "square.split.2x1") { model.split() }
-                .keyboardShortcut("b")
-                .disabled(!model.canSplit)
-                .help("Split at the playhead (⌘B)")
-            Button(isCut ? "Restore Part" : "Delete Part", systemImage: isCut ? "arrow.uturn.backward" : "trash") { model.toggleCut() }
-                .keyboardShortcut(model.zoomFocused || model.annotationFocused ? nil : KeyboardShortcut(.delete, modifiers: []))
-                .disabled(!model.clips.canCut(model.selected))
-                .help(isCut ? "Bring the selected part back" : "Leave the selected part out of the video (⌫). Split first to mark it.")
-            Button("Reset") { model.reset() }
-                .disabled(model.clips.all.count == 1 && model.clips.all[0].layout == .overlay)
-                .help("Undo all splits, deleted parts and layouts")
         }
-        .buttonStyle(.glass)
+        ToolbarItem {
+            Button("Subtitles", systemImage: "captions.bubble") { showSubtitles.toggle() }
+                .disabled(busy || model.recording?.hasSound != true)
+                .help(model.recording?.hasSound == false ? "This recording has no sound" : "Turn speech into subtitles")
+                .popover(isPresented: $showSubtitles, arrowEdge: .bottom) { SubtitlesView(model: model) }
+        }
+        ToolbarSpacer(.fixed)
+        ToolbarItem {
+            Toggle("Inspector", systemImage: "sidebar.trailing", isOn: $showInspector)
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .help("Zoom, pointer, background and webcam, and the selected zoom or annotation (⌥⌘I)")
+        }
+        ToolbarSpacer(.fixed)
+        ToolbarItem(placement: .primaryAction) {
+            Menu("Export", systemImage: "square.and.arrow.up") {
+                Section("Export As") {
+                    Button("Movie (.mov)", systemImage: "film") { model.saveMOV() }
+                    Button("MP4", systemImage: "play.rectangle") { model.exportMP4() }
+                    Button("GIF", systemImage: "photo.stack") { model.exportGIF() }
+                }
+                Section("Movie and MP4 Quality") {
+                    Picker("Quality", selection: $settings.exportQuality) {
+                        ForEach(ExportQuality.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
+            }
+            .labelStyle(.titleAndIcon)
+            .disabled(busy)
+            .help("Save the edited video as a new file. The recording itself isn't changed.")
+        }
     }
 
-    private var exportBar: some View {
-        HStack(spacing: 8) {
-            Button("Zoom & Look…", systemImage: "wand.and.stars") { showLook.toggle() }
-                .popover(isPresented: $showLook) {
-                    VideoEffectsView(effects: $model.effects, canZoom: model.canZoom, hasWebcam: model.hasWebcam, hasPointer: model.hasPointer) { model.pictureChanged() }
+    private var isCut: Bool { model.clips.all[model.selected].isCut }
+}
+
+/// The selected part's tools, play and time, and what's going on. A view of its own, so the playhead's ticks redraw only this.
+private struct Transport: View {
+    @Bindable var model: VideoEditorModel
+
+    var body: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Button("Split", systemImage: "square.split.2x1") { model.split() }
+                    .keyboardShortcut("b")
+                    .disabled(!model.canSplit)
+                    .help("Split at the playhead (⌘B)")
+                Button(isCut ? "Restore" : "Delete", systemImage: isCut ? "arrow.uturn.backward" : "trash") { model.toggleCut() }
+                    .keyboardShortcut(model.zoomFocused || model.annotationFocused || model.typingText ? nil : KeyboardShortcut(.delete, modifiers: []))
+                    .disabled(!model.clips.canCut(model.selected))
+                    .help(isCut ? "Bring the selected part back" : "Leave the selected part out of the video (⌫). Split first to mark it.")
+                    .accessibilityLabel(isCut ? "Restore Part" : "Delete Part")
+                if model.hasWebcam {
+                    Picker("Layout", selection: $model.layout) {
+                        ForEach(VideoLayout.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .disabled(isCut)
+                    .help("What the selected part shows")
                 }
-            Button("Subtitles…", systemImage: "captions.bubble") { showSubtitles.toggle() }
-                .disabled(model.recording?.hasSound != true)
-                .help(model.recording?.hasSound == false ? "This recording has no sound" : "Turn speech into subtitles")
-                .popover(isPresented: $showSubtitles) { SubtitlesView(model: model) }
-            if model.isExporting { ProgressView(value: model.exportProgress).frame(width: 140) }
-            Text(model.status).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            Spacer()
-            Picker("Quality", selection: $settings.exportQuality) {
-                ForEach(ExportQuality.allCases, id: \.self) { Text($0.title).tag($0) }
+                if model.webcamPlace != nil {
+                    Button("Webcam to Its Corner", systemImage: "arrow.down.right.circle") { model.moveWebcam(to: nil) }
+                        .labelStyle(.iconOnly)
+                        .help("Put the webcam back in the corner chosen in Settings")
+                }
+                Button("Reset", systemImage: "arrow.counterclockwise") { model.reset() }
+                    .labelStyle(.iconOnly)
+                    .disabled(model.clips.all.count == 1 && model.clips.all[0].layout == .overlay)
+                    .help("Undo all splits, deleted parts and layouts")
             }
-            .labelsHidden()
-            .fixedSize()
-            .help("Size and quality of MOV and MP4 exports. The recording itself isn't changed.")
-            Button("Save MOV") { model.saveMOV() }
-            Button("Export MP4") { model.exportMP4() }
-            Button("Export GIF") { model.exportGIF() }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 10) {
+                Button(model.isPlaying ? "Pause" : "Play", systemImage: model.isPlaying ? "pause.fill" : "play.fill") { model.playPause() }
+                    .labelStyle(.iconOnly)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.large)
+                    .keyboardShortcut(model.typingText ? nil : KeyboardShortcut(.space, modifiers: []))
+                    .help("Play or pause (Space)")
+                (Text(time(model.clips.nearestEdited(model.position))).foregroundStyle(.primary)
+                 + Text(" / \(time(model.clips.editedDuration))").foregroundStyle(.secondary))
+                    .font(.callout.monospacedDigit())
+                    .fixedSize()
+                    .accessibilityLabel("Time")
+            }
+            HStack(spacing: 8) {
+                Text(model.status).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                if model.isExporting { ProgressView(value: model.exportProgress).frame(width: 120) }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .buttonStyle(.glass)
     }
@@ -656,6 +705,104 @@ private struct VideoEditorView: View {
     private var isCut: Bool { model.clips.all[model.selected].isCut }
 
     private func time(_ t: Double) -> String { Duration.seconds(t).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 1, fractionalSecondsLength: 1))) }
+}
+
+/// The ruler and the lanes, each with its name on the left, and one playhead across them all.
+private struct TimelinePanel: View {
+    let model: VideoEditorModel
+    private static let header: CGFloat = 150, gap: CGFloat = 8
+
+    var body: some View {
+        VStack(spacing: 5) {
+            row { Color.clear.frame(height: 18) } lane: { TimeRuler(model: model).frame(height: 18) }
+            row { LaneHeader(title: "Video", symbol: "film") { EmptyView() } } lane: { Timeline(model: model).frame(height: 48) }
+            if model.recording?.track != nil {
+                row { LaneHeader(title: "Zoom", symbol: "plus.magnifyingglass") { ZoomLaneButtons(model: model) } } lane: { ZoomLane(model: model).frame(height: 24) }
+            }
+            row { LaneHeader(title: "Annotations", symbol: "text.bubble") { AnnotationLaneButtons(model: model) } } lane: { AnnotationLane(model: model) }
+        }
+        .overlay {
+            GeometryReader { geo in
+                let x = Self.header + Self.gap + model.position * (geo.size.width - Self.header - Self.gap) / max(model.clips.duration, 0.001)
+                Playhead().frame(width: 11, height: geo.size.height).offset(x: x - 5.5)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func row(@ViewBuilder header: () -> some View, @ViewBuilder lane: () -> some View) -> some View {
+        HStack(spacing: Self.gap) {
+            header().frame(width: Self.header)
+            lane()
+        }
+    }
+}
+
+/// A knob in the ruler and a line down through the lanes.
+private struct Playhead: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 5.5, bottomTrailingRadius: 5.5, topTrailingRadius: 3)
+                .fill(.red).frame(width: 11, height: 13)
+            Rectangle().fill(.red).frame(width: 1.5)
+        }
+        .shadow(color: .black.opacity(0.25), radius: 1, y: 0.5)
+    }
+}
+
+/// A lane's name and its buttons, left of the lane.
+private struct LaneHeader<Buttons: View>: View {
+    let title: String
+    let symbol: String
+    @ViewBuilder let buttons: Buttons
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).frame(width: 16).foregroundStyle(.secondary)
+            Text(title).lineLimit(1)
+            Spacer(minLength: 0)
+            buttons
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .fixedSize()
+        }
+        .font(.subheadline)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// Seconds along the top of the lanes: click or drag to move the playhead.
+private struct TimeRuler: View {
+    let model: VideoEditorModel
+
+    var body: some View {
+        GeometryReader { geo in
+            let duration = max(model.clips.duration, 0.001), scale = geo.size.width / duration
+            // The first step that keeps the labels apart.
+            let step = [1.0, 2, 5, 10, 15, 30, 60, 120, 300, 600].first { $0 * scale >= 64 } ?? 1200
+            Canvas { ctx, size in
+                var t = 0.0
+                while t <= duration {
+                    let x = t * scale
+                    ctx.fill(Path(CGRect(x: x, y: size.height - 6, width: 1, height: 6)), with: .color(.secondary.opacity(0.6)))
+                    if x + 30 < size.width {
+                        let label = Text(Duration.seconds(t).formatted(.time(pattern: .minuteSecond))).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                        ctx.draw(label, at: CGPoint(x: x + 4, y: size.height / 2 - 1), anchor: .leading)
+                    }
+                    for k in 1..<4 where t + step * Double(k) / 4 <= duration {
+                        ctx.fill(Path(CGRect(x: (t + step * Double(k) / 4) * scale, y: size.height - 3, width: 1, height: 3)), with: .color(.secondary.opacity(0.35)))
+                    }
+                    t += step
+                }
+            }
+            .contentShape(.rect)
+            .gesture(DragGesture(minimumDistance: 0).onChanged { model.seek($0.location.x / scale) })
+        }
+        .accessibilityHidden(true)   // the Video lane is the adjustable timeline
+    }
 }
 
 /// The whole recording with its parts: click or drag to move the playhead and select a part. Deleted parts are dimmed.
@@ -672,15 +819,14 @@ private struct Timeline: View {
                             .frame(width: geo.size.width / CGFloat(model.thumbnails.count), height: geo.size.height).clipped()
                     }
                 }
+                .clipShape(.rect(cornerRadius: 7))
                 ForEach(Array(model.clips.all.enumerated()), id: \.offset) { i, clip in
                     part(clip, selected: i == model.selected)
                         .frame(width: max(2, clip.length * scale - 2), height: geo.size.height)
                         .offset(x: clip.start * scale + 1)
                 }
-                Capsule().fill(.red).frame(width: 3, height: geo.size.height + 8)
-                    .offset(x: model.position * scale - 1.5, y: -4)
             }
-            .background(.quaternary, in: .rect(cornerRadius: 8))
+            .background(.quaternary, in: .rect(cornerRadius: 7))
             .contentShape(.rect)
             .gesture(DragGesture(minimumDistance: 0).onChanged { model.seek($0.location.x / scale) })
         }
@@ -693,7 +839,7 @@ private struct Timeline: View {
     private func part(_ clip: Clip, selected: Bool) -> some View {
         RoundedRectangle(cornerRadius: 6)
             .fill(clip.isCut ? Color.black.opacity(0.75) : .clear)
-            .strokeBorder(selected ? Color.accentColor : .white.opacity(0.5), lineWidth: selected ? 3 : 1)
+            .strokeBorder(selected ? Color.accentColor : .white.opacity(0.5), lineWidth: selected ? 2.5 : 1)
             .overlay {
                 if clip.isCut { Image(systemName: "trash").foregroundStyle(.white.opacity(0.7)) }
             }
